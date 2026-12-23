@@ -5,12 +5,12 @@
 
 # Flex Cells Card
 
-A Lovelace card for Home Assistant that lets you add **icons**, **text**,  **entities**, **attributes**, or **input controls** in flexible cell layouts — fully configurable from a **visual editor** (EN/PL/IT/DE), so **no documentation is required** to get started.
+A Lovelace card for Home Assistant that lets you add **icons**, **text**, **entities**, **charts**, **attributes**, or **input controls** in flexible cell layouts — fully configurable from a **visual editor** (EN/PL/IT/DE), so **no documentation is required** to get started.
 
 If you like this card, please consider giving it a ⭐ on GitHub: [![Star on GitHub](https://img.shields.io/github/stars/michalowskil/flex-cells-card.svg?style=social)](https://github.com/michalowskil/flex-cells-card)
 
 ## Features
-- Mix cells with **Icon / Text / Entity / Metadata / Input Control**
+- Mix cells with **Icon / Text / Entity / Chart / Metadata / Input Control**
 - **Dynamic Rules**: Color & Content Overrides, including date/time comparisons
 - **Sorting** by one or more columns in one or more **groups**
 - Using **icons and colors assigned to entities by the system**
@@ -433,9 +433,9 @@ Relative examples assume the current time is `2026-04-05T14:34:37` and the local
 | `[literal text]` | Outputs text inside brackets literally, without parsing it as tokens. | Pattern `[Updated: ]YYYY[-]MM[-]DD` gives `Updated: 2026-04-05` |
 
 ## Changelog
-- v0.35.0-beta.1 (Pre-release) —
+- v0.35.0 —
   - New cell type: chart. One entity's history, drawn as an area, a line, steps, or bars. The period and the height belong to the cell and have no maximum.
-  - The chart can add a break on a missing reading, a scale rounded to even numbers, an average line, a zero line, the latest value with its difference from the start of the period, and a pointer tooltip.
+  - The chart can add a break on a missing reading, a scale rounded to even numbers, an average line, any number of reference lines (each with a value, color, thickness, stroke, a choice to stretch the scale to that value, and a choice to draw the line under or above the chart), the latest value with its difference from the start of the period, a pointer tooltip, and vertical and horizontal scales.
   - Background, fill under the line, and line color are separate.
   - The chart uses the cell's tap, hold, and double-tap actions. A dynamic rule can overwrite the cell with a chart.
   - History stays in memory for the page. Only the stretch that is not loaded yet is fetched. The last reading before the period is kept for the left edge of the line.

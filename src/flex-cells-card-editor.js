@@ -689,6 +689,15 @@ class FlexCellsCardEditor extends LitElement {
     .chart-overwrite > .cols1 {
       margin-bottom: 8px;
     }
+    .chart-line {
+      display: grid;
+      gap: 8px;
+      margin-bottom: 8px;
+      padding: 8px;
+      border: 1px solid var(--divider-color, #ddd);
+      border-radius: 10px;
+    }
+    .chart-line .inline fcc-textfield { flex: 1 1 auto; min-width: 0; }
 
     .cell-grid { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 8px; align-items: center; margin-bottom: 8px; }
     .cell-grid > * { min-width: 0; max-width: 100%; }
@@ -2191,6 +2200,183 @@ class FlexCellsCardEditor extends LitElement {
   }
   _cellChartFlagChanged(r, c, key, e) {
     this._patchCell(r, c, { [key]: e?.target?.checked ? true : undefined });
+  }
+  _chartLineNumber(raw) {
+    const text = String(raw ?? '').trim().replace(',', '.');
+    if (!text) return undefined;
+    const n = Number(text);
+    return Number.isFinite(n) ? n : undefined;
+  }
+  _setChartLine(lines, index, patch) {
+    const next = (Array.isArray(lines) ? lines : []).map((line, i) => (
+      i === index ? { ...(line || {}), ...patch } : line
+    ));
+    return next;
+  }
+  _onChartLinePalette(ev, current, apply) {
+    ev.stopPropagation();
+    const toHex = (v) => {
+      const s = String(v || '').trim();
+      if (/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(s)) {
+        return s.length === 4 ? `#${s.slice(1).split('').map((c) => c + c).join('')}` : s;
+      }
+      const m = s.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
+      return m ? `#${[m[1], m[2], m[3]].map((n) => (+n).toString(16).padStart(2, '0')).join('')}` : '#ffffff';
+    };
+    const btn = ev.currentTarget || ev.target;
+    const rect = btn?.getBoundingClientRect?.();
+    let x = rect ? rect.right - 8 : 24;
+    let y = rect ? rect.bottom + 8 : 24;
+    const dialog = this.closest?.('ha-dialog');
+    let container = document.body;
+    let position = 'fixed';
+    if (dialog?.shadowRoot) {
+      const surface = dialog.shadowRoot.querySelector('.mdc-dialog__surface')
+        || dialog.shadowRoot.querySelector('.mdc-dialog')
+        || dialog.shadowRoot.querySelector('.mdc-dialog__container');
+      if (surface) {
+        const srect = surface.getBoundingClientRect();
+        x -= srect.left;
+        y -= srect.top;
+        container = surface;
+        position = 'absolute';
+      }
+    }
+    const input = document.createElement('input');
+    input.type = 'color';
+    input.value = toHex(current);
+    input.tabIndex = -1;
+    Object.assign(input.style, {
+      position,
+      left: `${Math.round(x)}px`,
+      top: `${Math.round(y)}px`,
+      width: '18px',
+      height: '18px',
+      opacity: '0.001',
+      pointerEvents: 'auto',
+      border: '0',
+      padding: '0',
+      margin: '0',
+      zIndex: '2147483647',
+    });
+    let cleaned = false;
+    let armed = false;
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      input.removeEventListener('change', onChange);
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('pointerdown', onOutsidePointer, true);
+      input.remove();
+    };
+    const onChange = (e) => { apply(e.target.value); cleanup(); };
+    const onKeyDown = (e) => { if (e.key === 'Escape') cleanup(); };
+    const onOutsidePointer = (e) => { if (!armed) return; if (e.target !== input) cleanup(); };
+    input.addEventListener('change', onChange);
+    window.addEventListener('keydown', onKeyDown, true);
+    setTimeout(() => { armed = true; window.addEventListener('pointerdown', onOutsidePointer, true); }, 250);
+    container.appendChild(input);
+    requestAnimationFrame(() => {
+      try { (typeof input.showPicker === 'function' ? input.showPicker() : input.click()); }
+      catch { input.click(); }
+    });
+    setTimeout(() => cleanup(), 60000);
+  }
+  _renderChartLinesEditor(lines, commit) {
+    const list = Array.isArray(lines) ? lines : [];
+    const styles = [
+      { value: 'solid', label: t(this.hass, 'editor.chart_line_solid') },
+      { value: 'dashed', label: t(this.hass, 'editor.chart_line_dashed') },
+      { value: 'dotted', label: t(this.hass, 'editor.chart_line_dotted') },
+    ];
+    const places = [
+      { value: 'under', label: t(this.hass, 'editor.chart_line_under') },
+      { value: 'over', label: t(this.hass, 'editor.chart_line_over') },
+    ];
+    const write = (next) => commit(next.length ? next : undefined);
+    return html`
+      ${list.map((line, i) => html`
+        <div class="chart-line">
+          <fcc-textfield
+            type="number"
+            step="any"
+            .label=${t(this.hass, 'editor.chart_line_value')}
+            .value=${line?.value ?? ''}
+            @input=${(e) => {
+              const value = this._chartLineNumber(e?.target?.value);
+              if (value === undefined && String(e?.target?.value ?? '').trim()) return;
+              write(this._setChartLine(list, i, { value }));
+            }}>
+          </fcc-textfield>
+          <div class="inline">
+            <fcc-textfield
+              .label=${t(this.hass, 'editor.chart_line_color')}
+              .value=${line?.color || ''}
+              .placeholder=${'#ff5722 | red | var(--color)'}
+              @input=${(e) => write(this._setChartLine(list, i, { color: e?.target?.value || undefined }))}>
+            </fcc-textfield>
+            <button type="button" class="toggle" title="Palette"
+              @click=${(ev) => this._onChartLinePalette(ev, line?.color, (color) => write(this._setChartLine(list, i, { color })))}>
+              <ha-icon icon="mdi:palette"></ha-icon>
+            </button>
+          </div>
+          <fcc-textfield
+            type="number"
+            step="any"
+            .label=${t(this.hass, 'editor.chart_line_width')}
+            .placeholder=${'1'}
+            .value=${line?.width ?? ''}
+            @input=${(e) => {
+              const width = this._chartLineNumber(e?.target?.value);
+              if (width !== undefined && width <= 0) return;
+              if (width === undefined && String(e?.target?.value ?? '').trim()) return;
+              write(this._setChartLine(list, i, { width }));
+            }}>
+          </fcc-textfield>
+          <ha-select
+            .label=${t(this.hass, 'editor.chart_line_style')}
+            .value=${line?.style === 'dashed' || line?.style === 'dotted' ? line.style : 'solid'}
+            naturalMenuWidth
+            fixedMenuPosition
+            .options=${styles}
+            @selected=${(e) => {
+              const value = e?.detail?.value ?? e?.target?.value;
+              const style = value === 'dashed' || value === 'dotted' ? value : 'solid';
+              const prev = line?.style === 'dashed' || line?.style === 'dotted' ? line.style : 'solid';
+              if (style === prev) return;
+              write(this._setChartLine(list, i, { style: style === 'solid' ? undefined : style }));
+            }}
+            @closed=${(e) => e.stopPropagation()}>
+          </ha-select>
+          <ha-select
+            .label=${t(this.hass, 'editor.chart_line_place')}
+            .value=${line?.over === true ? 'over' : 'under'}
+            naturalMenuWidth
+            fixedMenuPosition
+            .options=${places}
+            @selected=${(e) => {
+              const value = e?.detail?.value ?? e?.target?.value;
+              const over = value === 'over';
+              if ((line?.over === true) === over) return;
+              write(this._setChartLine(list, i, { over: over ? true : undefined }));
+            }}
+            @closed=${(e) => e.stopPropagation()}>
+          </ha-select>
+          <label class="option full">
+            <input type="checkbox" .checked=${line?.expand === true} @change=${(e) => write(this._setChartLine(list, i, { expand: e?.target?.checked ? true : undefined }))} />
+            ${t(this.hass, 'editor.chart_line_expand')}
+          </label>
+          <button type="button" class="danger mini" @click=${() => write(list.filter((_, j) => j !== i))}>
+            ${t(this.hass, 'editor.chart_line_delete')}
+          </button>
+        </div>
+      `)}
+      <div class="cell-grid cell-wide">
+        <button type="button" class="mini" @click=${() => write([...list, { value: 0, width: 1 }])}>
+          + ${t(this.hass, 'editor.chart_line_add')}
+        </button>
+      </div>
+    `;
   }
 
 _cellValueChanged(r,c,e){ this._patchCell(r,c,{ value:e.target.value }); }
@@ -4594,32 +4780,20 @@ _styleValue(r,c,key,e){
                         </div>
                         <div class="cell-grid cell-wide">
                           <label class="option full">
-                            <input type="checkbox" .checked=${cell.chart_nice === true} @change=${(e)=>this._cellChartFlagChanged(rIdx, cIdx, 'chart_nice', e)} />
-                            ${t(this.hass,"editor.chart_nice")}
-                          </label>
-                        </div>
-                        <div class="cell-grid cell-wide">
-                          <label class="option full">
-                            <input type="checkbox" .checked=${cell.chart_avg === true} @change=${(e)=>this._cellChartFlagChanged(rIdx, cIdx, 'chart_avg', e)} />
-                            ${t(this.hass,"editor.chart_show_avg")}
-                          </label>
-                        </div>
-                        <div class="cell-grid cell-wide">
-                          <label class="option full">
-                            <input type="checkbox" .checked=${cell.chart_zero === true} @change=${(e)=>this._cellChartFlagChanged(rIdx, cIdx, 'chart_zero', e)} />
-                            ${t(this.hass,"editor.chart_zero")}
-                          </label>
-                        </div>
-                        <div class="cell-grid cell-wide">
-                          <label class="option full">
-                            <input type="checkbox" .checked=${cell.chart_value === true} @change=${(e)=>this._cellChartFlagChanged(rIdx, cIdx, 'chart_value', e)} />
-                            ${t(this.hass,"editor.chart_value")}
-                          </label>
-                        </div>
-                        <div class="cell-grid cell-wide">
-                          <label class="option full">
                             <input type="checkbox" .checked=${cell.chart_tooltip === true} @change=${(e)=>this._cellChartFlagChanged(rIdx, cIdx, 'chart_tooltip', e)} />
                             ${t(this.hass,"editor.chart_tooltip")}
+                          </label>
+                        </div>
+                        <div class="cell-grid cell-wide">
+                          <label class="option full">
+                            <input type="checkbox" .checked=${cell.chart_axis_y === true} @change=${(e)=>this._cellChartFlagChanged(rIdx, cIdx, 'chart_axis_y', e)} />
+                            ${t(this.hass,"editor.chart_axis_y")}
+                          </label>
+                        </div>
+                        <div class="cell-grid cell-wide">
+                          <label class="option full">
+                            <input type="checkbox" .checked=${cell.chart_axis_x === true} @change=${(e)=>this._cellChartFlagChanged(rIdx, cIdx, 'chart_axis_x', e)} />
+                            ${t(this.hass,"editor.chart_axis_x")}
                           </label>
                         </div>
                       ` : isIcon ? html`
@@ -4650,6 +4824,17 @@ _styleValue(r,c,key,e){
                           </fcc-textfield>
                         </div>
                       `}
+
+                      ${isChart ? html`
+                        <details style="margin-top:12px;">
+                          <summary style="cursor:pointer;font-weight:600;">
+                            ${t(this.hass, 'editor.chart_lines_title')}
+                          </summary>
+                          <div style="margin-top:10px;">
+                            ${this._renderChartLinesEditor(cell.chart_lines, (chart_lines) => this._patchCell(rIdx, cIdx, { chart_lines }))}
+                          </div>
+                        </details>
+                      ` : nothing}
 
                       <!-- APPEARANCE SECTION -->
 <details style="margin-top:12px;">
@@ -4857,6 +5042,24 @@ _styleValue(r,c,key,e){
                               <ha-icon icon="mdi:palette"></ha-icon>
                             </button>
                           </div>
+                        </div>
+                        <div class="cell-grid cell-wide">
+                          <label class="option full">
+                            <input type="checkbox" .checked=${cell.chart_nice === true} @change=${(e)=>this._cellChartFlagChanged(rIdx, cIdx, 'chart_nice', e)} />
+                            ${t(this.hass,"editor.chart_nice")}
+                          </label>
+                        </div>
+                        <div class="cell-grid cell-wide">
+                          <label class="option full">
+                            <input type="checkbox" .checked=${cell.chart_avg === true} @change=${(e)=>this._cellChartFlagChanged(rIdx, cIdx, 'chart_avg', e)} />
+                            ${t(this.hass,"editor.chart_show_avg")}
+                          </label>
+                        </div>
+                        <div class="cell-grid cell-wide">
+                          <label class="option full">
+                            <input type="checkbox" .checked=${cell.chart_value === true} @change=${(e)=>this._cellChartFlagChanged(rIdx, cIdx, 'chart_value', e)} />
+                            ${t(this.hass,"editor.chart_value")}
+                          </label>
                         </div>
                       ` : ''}
 
@@ -5331,7 +5534,7 @@ _styleValue(r,c,key,e){
                                   @closed=${(e)=>e.stopPropagation()}>
                                 </ha-select>
                               </div>
-                              ${['chart_gaps','chart_nice','chart_avg','chart_zero','chart_value','chart_tooltip'].map((key) => html`
+                              ${['chart_gaps','chart_nice','chart_avg','chart_value','chart_tooltip','chart_axis_y','chart_axis_x'].map((key) => html`
                                 <div class="cols1">
                                   <label class="option full">
                                     <input type="checkbox" .checked=${rule[key] === true} @change=${(e)=>this._updateRuleChartFlag(rIdx, cIdx, ridx, key, e)} />
@@ -5339,6 +5542,7 @@ _styleValue(r,c,key,e){
                                   </label>
                                 </div>
                               `)}
+                              ${this._renderChartLinesEditor(rule.chart_lines, (chart_lines) => this._updateRule(rIdx, cIdx, ridx, { chart_lines }))}
                               </div>
                             ` : html`` }
 
@@ -5675,7 +5879,7 @@ _styleValue(r,c,key,e){
       </div>
 
       <div style="font-size: 10px; margin-bottom: 10px;">
-        FCC v0.35.0-beta.1
+        FCC v0.35.0
         <span> • </span>
         <a target="_blank" rel="noopener" href="https://michalowskil.github.io/flex-cells-card/">Documentation</a>
         <span> • </span>

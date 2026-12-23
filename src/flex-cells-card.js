@@ -63,7 +63,6 @@ const CHART_DEFAULT_HOURS = 24;
 const CHART_DEFAULT_HEIGHT = 28;
 const CHART_FRESH_MS = 20000;
 const CHART_OVERLAP_MS = 60000;
-const CHART_DRAW_MS = 15000;
 
 const chartCache = new Map();
 let chartFlushTimer = 0;
@@ -92,6 +91,7 @@ const chartEntry = (entityId) => {
       alone: false,
       error: null,
       retryAt: 0,
+      rev: 0,
       listeners: new Map(),
     };
     chartCache.set(entityId, entry);
@@ -229,14 +229,31 @@ const chartParseList = (list) => {
 
 const chartApplyFetch = (entityId, start, end, points) => {
   const entry = chartEntry(entityId);
-  entry.points = chartMerge(entry.points, points);
+  const prev = entry.points;
+  entry.points = chartMerge(prev, points);
   const now = Date.now();
   const coveredEnd = now - end < 5000 ? now : end;
   entry.from = entry.from == null ? start : Math.min(entry.from, start);
   entry.until = entry.until == null ? coveredEnd : Math.max(entry.until, coveredEnd);
   entry.error = null;
   entry.retryAt = 0;
-  chartTrim(entry, Date.now());
+  chartTrim(entry, now);
+  const next = entry.points;
+  let changed = next.length !== prev.length;
+  if (!changed) {
+    for (let i = 0; i < next.length; i += 1) {
+      if (next[i].t !== prev[i].t || next[i].v !== prev[i].v || !!next[i].gap !== !!prev[i].gap) {
+        changed = true;
+        break;
+      }
+    }
+  }
+  if (!changed) {
+    entry.points = prev;
+    return false;
+  }
+  entry.rev = (entry.rev || 0) + 1;
+  return true;
 };
 
 const chartPlan = (entry, hours, now) => {
@@ -262,14 +279,14 @@ const chartQueueFetch = (entityId, hass) => {
   chartFlushTimer = setTimeout(chartFlush, 40);
 };
 
-const chartFinishJob = (entityId, hass, failed) => {
+const chartFinishJob = (entityId, hass, failed, changed) => {
   const entry = chartEntry(entityId);
   entry.pending = false;
   if (failed) {
     entry.error = failed?.message || 'history';
     entry.retryAt = Date.now() + 30000;
   }
-  chartNotify(entityId);
+  if (failed || changed) chartNotify(entityId);
   if (hass && entry.listeners.size) chartQueueFetch(entityId, hass);
 };
 
@@ -336,9 +353,11 @@ async function chartFlush() {
       const job = group.jobs[i];
       if (!failed) {
         const list = result && typeof result === 'object' ? result[job.entityId] : null;
-        chartApplyFetch(job.entityId, group.start, group.end, chartParseList(Array.isArray(list) ? list : []));
+        const changed = chartApplyFetch(job.entityId, group.start, group.end, chartParseList(Array.isArray(list) ? list : []));
+        chartFinishJob(job.entityId, job.hass || group.hass, failed, changed);
+      } else {
+        chartFinishJob(job.entityId, job.hass || group.hass, failed, false);
       }
-      chartFinishJob(job.entityId, job.hass || group.hass, failed);
     }
   }));
 }
@@ -360,31 +379,51 @@ const chartNoteLive = (entityId, stateObj) => {
   const entry = chartCache.get(entityId);
   if (!entry || entry.until == null) return;
   const v = chartNumber(stateObj.state);
-  const t = chartTimeMs(stateObj) || Date.now();
   const points = entry.points;
   const last = points.length ? points[points.length - 1] : null;
+  let t = chartTimeMs(stateObj);
+  if (!Number.isFinite(t)) {
+    if (last && ((Number.isFinite(v) && last.v === v && !last.gap) || (!Number.isFinite(v) && last.gap))) return;
+    t = Date.now();
+  }
   if (last && t < last.t) return;
   if (!Number.isFinite(v)) {
     if (last && last.gap && t === last.t) return;
     if (last && t === last.t) {
       delete last.v;
       last.gap = true;
+      entry.rev = (entry.rev || 0) + 1;
       return;
     }
     points.push({ t, gap: true });
   } else if (last && t === last.t) {
+    if (last.v === v && !last.gap) return;
     delete last.gap;
     last.v = v;
+    entry.rev = (entry.rev || 0) + 1;
     return;
   } else {
     points.push({ t, v });
   }
   chartTrim(entry, Date.now());
+  entry.rev = (entry.rev || 0) + 1;
+};
+
+const chartSeriesCache = new Map();
+
+const chartRemember = (map, key, value) => {
+  if (map.has(key)) map.delete(key);
+  map.set(key, value);
+  if (map.size > 32) map.delete(map.keys().next().value);
+  return value;
 };
 
 const chartSeries = (entityId, windowStart, windowEnd, gaps) => {
   const entry = chartCache.get(entityId);
   if (!entry || !entry.points.length) return [];
+  const seriesKey = `${entityId}|${windowStart}|${windowEnd}|${gaps ? 1 : 0}|${entry.rev || 0}`;
+  const seriesHit = chartSeriesCache.get(seriesKey);
+  if (seriesHit) return seriesHit;
   const idx = chartLowerBound(entry.points, windowStart);
   let before = null;
   for (let i = idx - 1; i >= 0; i -= 1) {
@@ -403,13 +442,13 @@ const chartSeries = (entityId, windowStart, windowEnd, gaps) => {
     if (!gaps && !Number.isFinite(point.v)) continue;
     out.push(point);
   }
-  if (!out.length) return [];
+  if (!out.length) return chartRemember(chartSeriesCache, seriesKey, out);
   const last = out[out.length - 1];
   if (last && windowEnd - last.t > 1000) {
     if (Number.isFinite(last.v)) out.push({ t: windowEnd, v: last.v });
     else if (gaps && last.gap) out.push({ t: windowEnd, gap: true });
   }
-  return out;
+  return chartRemember(chartSeriesCache, seriesKey, out);
 };
 
 const chartStyleName = (value) => {
@@ -438,6 +477,43 @@ const chartFormatClock = (ms, span) => {
   const mm = String(d.getMinutes()).padStart(2, '0');
   if (span < 6 * 3600000) return `${hh}:${mm}:${String(d.getSeconds()).padStart(2, '0')}`;
   return `${hh}:${mm}`;
+};
+
+const chartFormatAxisTime = (ms, span) => {
+  const d = new Date(ms);
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  if (span >= 48 * 3600000) {
+    const day = String(d.getDate()).padStart(2, '0');
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    return `${day}.${month} ${hh}:${mm}`;
+  }
+  if (span < 6 * 3600000) return `${hh}:${mm}:${String(d.getSeconds()).padStart(2, '0')}`;
+  return `${hh}:${mm}`;
+};
+
+const chartYTicks = (lo, range, height) => {
+  const hi = lo + range;
+  const count = height >= 72 ? 4 : height >= 44 ? 3 : 2;
+  const ticks = [];
+  for (let i = 0; i < count; i += 1) {
+    const p = i / (count - 1);
+    ticks.push(chartFormatValue(hi - p * range));
+  }
+  return ticks;
+};
+
+const chartXCount = (width) => {
+  const px = Number(width) || 0;
+  if (px < 160) return 2;
+  return Math.max(2, Math.min(8, Math.floor(px / 80)));
+};
+
+const chartXTicks = (t0, span, count) => {
+  const n = count >= 2 ? count : 2;
+  const ticks = [];
+  for (let i = 0; i < n; i += 1) ticks.push(chartFormatAxisTime(t0 + (i / (n - 1)) * span, span));
+  return ticks;
 };
 
 const chartNiceRange = (min, max) => {
@@ -474,9 +550,22 @@ const chartRuns = (points) => {
   return runs;
 };
 
+const chartGeomCache = new Map();
+
 const chartGeometry = (points, styleName, opts) => {
+  const pins = opts && Array.isArray(opts.pins) ? opts.pins : null;
+  const axisStart = opts && Number.isFinite(opts.t0) ? opts.t0 : null;
+  const axisEnd = opts && Number.isFinite(opts.t1) ? opts.t1 : null;
+  const sig = `${styleName}|${opts && opts.nice ? 1 : 0}|${opts && opts.avg ? 1 : 0}|${opts && opts.zero ? 1 : 0}|${pins && pins.length ? pins.join(',') : ''}|${axisStart}|${axisEnd}`;
+  const cached = chartGeomCache.get(points);
+  if (cached && cached.sig === sig) return cached.geom;
   const runs = chartRuns(points);
-  if (!runs.length) return null;
+  const store = (geom) => {
+    chartGeomCache.set(points, { sig, geom });
+    if (chartGeomCache.size > 32) chartGeomCache.delete(chartGeomCache.keys().next().value);
+    return geom;
+  };
+  if (!runs.length) return store(null);
   let min = Infinity;
   let max = -Infinity;
   let first = null;
@@ -487,6 +576,14 @@ const chartGeometry = (points, styleName, opts) => {
     last = run[run.length - 1];
     for (let i = 0; i < run.length; i += 1) {
       const v = run[i].v;
+      if (v < min) min = v;
+      if (v > max) max = v;
+    }
+  }
+  if (pins) {
+    for (let i = 0; i < pins.length; i += 1) {
+      const v = pins[i];
+      if (!Number.isFinite(v)) continue;
       if (v < min) min = v;
       if (v > max) max = v;
     }
@@ -507,56 +604,76 @@ const chartGeometry = (points, styleName, opts) => {
     hi = max + pad;
   }
   const range = hi - lo || 1;
-  const t0 = points[0].t;
-  const t1 = points[points.length - 1].t;
+  const t0 = axisStart != null ? axisStart : points[0].t;
+  const t1 = axisEnd != null ? axisEnd : points[points.length - 1].t;
   const span = (t1 - t0) || 1;
   const xOf = (t) => Math.round((((t - t0) / span) * 100) * 100) / 100;
   const yOf = (v) => Math.round(((1 - (v - lo) / range) * 100) * 100) / 100;
   const style = chartStyleName(styleName);
-  let line = '';
-  let fill = '';
-  let bars = '';
+  const lineParts = [];
+  const fillParts = [];
+  const barParts = [];
   for (let r = 0; r < runs.length; r += 1) {
-    const sampled = runs[r];
-    if (!sampled.length) continue;
+    const run = runs[r];
+    if (!run.length) continue;
+    const slots = 1000;
+    const slotOf = (t) => {
+      let slot = Math.floor(((t - t0) / span) * slots);
+      if (slot < 0) slot = 0;
+      else if (slot > slots) slot = slots;
+      return slot;
+    };
+    const drawn = [];
+    let cursor = 0;
+    while (cursor < run.length) {
+      const slot = slotOf(run[cursor].t);
+      let end = cursor + 1;
+      while (end < run.length && slotOf(run[end].t) === slot) end += 1;
+      drawn.push(run[end - 1]);
+      cursor = end;
+    }
     if (style === 'bar') {
-      if (sampled.length === 1) {
-        const x1n = xOf(sampled[0].t);
+      if (drawn.length === 1) {
+        const x1n = xOf(drawn[0].t);
         const x2n = Math.min(100, x1n + 1.5);
-        const y = yOf(sampled[0].v).toFixed(2);
-        bars += `M${x1n.toFixed(2)} ${y}H${x2n.toFixed(2)}V100H${x1n.toFixed(2)}Z`;
+        const y = yOf(drawn[0].v).toFixed(2);
+        barParts.push(`M${x1n.toFixed(2)} ${y}H${x2n.toFixed(2)}V100H${x1n.toFixed(2)}Z`);
       } else {
-        for (let i = 0; i < sampled.length - 1; i += 1) {
-          const x1 = xOf(sampled[i].t).toFixed(2);
-          const x2 = xOf(sampled[i + 1].t).toFixed(2);
+        for (let i = 0; i < drawn.length - 1; i += 1) {
+          const x1 = xOf(drawn[i].t).toFixed(2);
+          const x2 = xOf(drawn[i + 1].t).toFixed(2);
           if (x2 === x1) continue;
-          const y = yOf(sampled[i].v).toFixed(2);
-          bars += `M${x1} ${y}H${x2}V100H${x1}Z`;
+          const y = yOf(drawn[i].v).toFixed(2);
+          barParts.push(`M${x1} ${y}H${x2}V100H${x1}Z`);
         }
       }
       continue;
     }
     const step = style === 'step';
-    let sub = '';
+    const seg = [];
     let firstX = '';
     let lastX = '';
-    for (let i = 0; i < sampled.length; i += 1) {
-      const x = xOf(sampled[i].t).toFixed(2);
-      const y = yOf(sampled[i].v).toFixed(2);
+    for (let i = 0; i < drawn.length; i += 1) {
+      const x = xOf(drawn[i].t).toFixed(2);
+      const y = yOf(drawn[i].v).toFixed(2);
       if (i === 0) {
-        sub = `M${x} ${y}`;
+        seg.push(`M${x} ${y}`);
         firstX = x;
       } else if (step) {
-        sub += `H${x}V${y}`;
+        seg.push(`H${x}V${y}`);
       } else {
-        sub += `L${x} ${y}`;
+        seg.push(`L${x} ${y}`);
       }
       lastX = x;
     }
-    line += sub;
-    if (style !== 'line') fill += `${sub}L${lastX} 100L${firstX} 100Z`;
+    const sub = seg.join('');
+    lineParts.push(sub);
+    if (style !== 'line') fillParts.push(`${sub}L${lastX} 100L${firstX} 100Z`);
   }
-  if (!line && !bars) return null;
+  const line = lineParts.join('');
+  const fill = fillParts.join('');
+  const bars = barParts.join('');
+  if (!line && !bars) return store(null);
   let acc = 0;
   let dur = 0;
   for (let r = 0; r < runs.length; r += 1) {
@@ -574,13 +691,12 @@ const chartGeometry = (points, styleName, opts) => {
   for (let r = 0; r < runs.length; r += 1) {
     for (let i = 0; i < runs[r].length; i += 1) hover.push(runs[r][i]);
   }
-  return {
+  return store({
     style,
     line,
     fill,
     bars,
     avgY: opts && opts.avg ? yOf(avg).toFixed(2) : '',
-    zeroY: opts && opts.zero && lo < 0 && hi > 0 ? yOf(0).toFixed(2) : '',
     avg,
     last: last.v,
     delta: last.v - first.v,
@@ -590,7 +706,7 @@ const chartGeometry = (points, styleName, opts) => {
     span,
     lo,
     range,
-  };
+  });
 };
 
 const DEFAULT_SEPARATOR = {
@@ -729,6 +845,51 @@ class FlexCellsCard extends LitElement {
       object-fit: contain;
       display: block;
     }
+    .fcc-chart-block {
+      display: grid;
+      grid-template-columns: minmax(96px, 1fr);
+      width: 100%;
+      min-width: 96px;
+    }
+    .fcc-chart-block.has-y {
+      grid-template-columns: auto minmax(96px, 1fr);
+    }
+    .fcc-chart-block.has-y .fcc-chart-wrap,
+    .fcc-chart-block.has-y .fcc-chart-xaxis {
+      grid-column: 2;
+    }
+    .fcc-chart-yaxis {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: flex-end;
+      grid-column: 1;
+      grid-row: 1;
+      margin-right: 4px;
+      font-size: 10px;
+      line-height: 1;
+      color: var(--secondary-text-color, var(--primary-text-color));
+      pointer-events: none;
+    }
+    .fcc-chart-ytick {
+      white-space: nowrap;
+    }
+    .fcc-chart-xaxis {
+      position: relative;
+      height: 12px;
+      grid-column: 1;
+      grid-row: 2;
+      margin-top: 2px;
+      font-size: 10px;
+      line-height: 1.2;
+      color: var(--secondary-text-color, var(--primary-text-color));
+      pointer-events: none;
+    }
+    .fcc-chart-xtick {
+      position: absolute;
+      top: 0;
+      white-space: nowrap;
+    }
     .fcc-chart-wrap {
       position: relative;
       display: block;
@@ -777,20 +938,19 @@ class FlexCellsCard extends LitElement {
       opacity: 0.35;
       stroke-dasharray: 3 4;
     }
-    .fcc-chart-avg,
-    .fcc-chart-zero {
+    .fcc-chart-avg {
       fill: none;
       stroke: currentColor;
       stroke-width: 1;
       vector-effect: non-scaling-stroke;
       pointer-events: none;
-    }
-    .fcc-chart-avg {
       stroke-dasharray: 4 3;
       opacity: 0.75;
     }
-    .fcc-chart-zero {
-      opacity: 0.35;
+    .fcc-chart-markline {
+      fill: none;
+      vector-effect: non-scaling-stroke;
+      pointer-events: none;
     }
     .fcc-chart-guide {
       position: absolute;
@@ -1091,6 +1251,10 @@ class FlexCellsCard extends LitElement {
       this._onLocalesLoaded = () => this.requestUpdate();
     }
     window.addEventListener('fcc-locales-loaded', this._onLocalesLoaded);
+    if (!this._chartAxisObserver && typeof ResizeObserver !== 'undefined') {
+      this._chartAxisObserver = new ResizeObserver(() => this._measureChartAxes());
+      this._chartAxisObserver.observe(this);
+    }
   }
 
   setConfig(config) {
@@ -1150,6 +1314,8 @@ class FlexCellsCard extends LitElement {
       this._moreInfoViewTimer = null;
     }
     this._releaseChartWatch();
+    this._chartAxisObserver?.disconnect();
+    this._chartAxisObserver = null;
     super.disconnectedCallback();
   }
 
@@ -1394,6 +1560,7 @@ class FlexCellsCard extends LitElement {
 
   updated(changedProps) {
     super.updated(changedProps);
+    this._measureChartAxes();
     if (changedProps.has('hass') && this._numberControlDrafts && this._numberControlDrafts.size) {
       const hassStates = this.hass?.states || {};
       let mutated = false;
@@ -2447,9 +2614,11 @@ class FlexCellsCard extends LitElement {
     next.chart_gaps = dyn?.chart_gaps === true;
     next.chart_nice = dyn?.chart_nice === true;
     next.chart_avg = dyn?.chart_avg === true;
-    next.chart_zero = dyn?.chart_zero === true;
+    next.chart_lines = Array.isArray(dyn?.chart_lines) ? dyn.chart_lines : [];
     next.chart_value = dyn?.chart_value === true;
     next.chart_tooltip = dyn?.chart_tooltip === true;
+    next.chart_axis_y = dyn?.chart_axis_y === true;
+    next.chart_axis_x = dyn?.chart_axis_x === true;
     return next;
   }
 
@@ -4904,9 +5073,11 @@ class FlexCellsCard extends LitElement {
           res.chart_gaps = r.chart_gaps === true;
           res.chart_nice = r.chart_nice === true;
           res.chart_avg = r.chart_avg === true;
-          res.chart_zero = r.chart_zero === true;
+          if (Array.isArray(r.chart_lines)) res.chart_lines = r.chart_lines;
           res.chart_value = r.chart_value === true;
           res.chart_tooltip = r.chart_tooltip === true;
+          res.chart_axis_y = r.chart_axis_y === true;
+          res.chart_axis_x = r.chart_axis_x === true;
         } else {
           if (r.hide !== undefined) res.hide = !!r.hide;
           if (r.mask !== undefined) res.mask = r.mask;
@@ -5629,7 +5800,8 @@ class FlexCellsCard extends LitElement {
         bestD = d;
       }
     }
-    const left = ratio * box.width;
+    const span = model.span || 1;
+    const left = Math.min(box.width, Math.max(0, ((best.t - model.t0) / span) * box.width));
     const y = (1 - (best.v - model.lo) / model.range) * box.height;
     const label = `${chartFormatClock(best.t, model.span)}  ${chartFormatValue(best.v)}`;
     tip.hidden = false;
@@ -5664,21 +5836,71 @@ class FlexCellsCard extends LitElement {
     this._hideChartTip(wrap);
   }
 
+  _chartGuideLines(cell, geom, over) {
+    const raw = Array.isArray(cell?.chart_lines) ? cell.chart_lines : [];
+    if (!raw.length || !(geom?.range > 0)) return nothing;
+    const parts = [];
+    for (let i = 0; i < raw.length; i += 1) {
+      const item = raw[i] || {};
+      if ((item.over === true) !== over) continue;
+      const value = chartNumber(item.value);
+      if (!Number.isFinite(value)) continue;
+      const y = (1 - (value - geom.lo) / geom.range) * 100;
+      if (y < -0.01 || y > 100.01) continue;
+      const widthNum = Number(item.width);
+      const width = Number.isFinite(widthNum) && widthNum > 0 ? widthNum : 1;
+      const style = item.style === 'dashed' || item.style === 'dotted' ? item.style : 'solid';
+      const dash = style === 'dashed'
+        ? `${Math.max(6, width * 3)} ${Math.max(4, width * 2)}`
+        : style === 'dotted'
+          ? `0 ${Math.max(width * 2, width + 3)}`
+          : '';
+      const chosen = String(item.color || '').trim();
+      const lineColor = String(cell?.style?.color || '').trim();
+      parts.push(svg`<line class="fcc-chart-markline" x1="0" y1=${y.toFixed(2)} x2="100" y2=${y.toFixed(2)}
+        stroke=${chosen || lineColor || 'currentColor'}
+        stroke-width=${String(width)}
+        stroke-dasharray=${dash || nothing}
+        stroke-linecap=${style === 'dotted' ? 'round' : 'butt'}></line>`);
+    }
+    return parts;
+  }
+
   _renderChartSvg(cell) {
     const entityId = typeof cell?.value === 'string' ? cell.value.trim() : '';
     const hours = chartClampHours(cell?.chart_hours);
     const height = chartClampHeight(cell?.chart_height);
-    const now = Math.floor(Date.now() / CHART_DRAW_MS) * CHART_DRAW_MS;
+    const entry = entityId ? chartCache.get(entityId) : null;
+    let now = Date.now();
+    if (entry) {
+      const rev = entry.rev || 0;
+      if (entry.drawRev !== rev || !entry.drawNow) {
+        entry.drawNow = now;
+        entry.drawRev = rev;
+      } else {
+        now = entry.drawNow;
+      }
+    }
     const windowStart = now - hours * 3600000;
     const points = entityId ? chartSeries(entityId, windowStart, now, cell?.chart_gaps === true) : [];
     const showAvg = cell?.chart_avg === true;
-    const showZero = cell?.chart_zero === true;
     const showValue = cell?.chart_value === true;
     const showTip = cell?.chart_tooltip === true;
+    const showAxisY = cell?.chart_axis_y === true;
+    const showAxisX = cell?.chart_axis_x === true;
+    const pins = [];
+    const rawLines = Array.isArray(cell?.chart_lines) ? cell.chart_lines : [];
+    for (let i = 0; i < rawLines.length; i += 1) {
+      if (rawLines[i]?.expand !== true) continue;
+      const value = chartNumber(rawLines[i].value);
+      if (Number.isFinite(value)) pins.push(value);
+    }
     const geom = chartGeometry(points, cell?.chart_style, {
       nice: cell?.chart_nice === true,
       avg: showAvg,
-      zero: showZero,
+      pins,
+      t0: windowStart,
+      t1: now,
     });
     const fill = String(cell?.style?.chart_fill || '').trim();
     const wrapStyle = `height:${height}px`;
@@ -5727,7 +5949,7 @@ class FlexCellsCard extends LitElement {
         </span>
       `;
     }
-    const chartKey = `${entityId}|${hours}|${geom.style}`;
+    const chartKey = `${entityId}|${hours}|${geom.style}|${this._chartModelSeq++}`;
     if (!this._chartModels) this._chartModels = new Map();
     this._chartModels.set(chartKey, {
       hover: geom.hover,
@@ -5742,7 +5964,11 @@ class FlexCellsCard extends LitElement {
     const svgStyle = fill ? `--fcc-chart-fill:${fill}` : nothing;
     const avgLabel = showAvg ? `${t(this.hass, 'editor.chart_avg')} ${chartFormatValue(geom.avg)}` : '';
     const nowLabel = showValue ? `${chartFormatValue(geom.last)} ${chartFormatDelta(geom.delta)}`.trim() : '';
-    return html`
+    const yTicks = showAxisY ? chartYTicks(geom.lo, geom.range, height) : [];
+    const axisId = showAxisX ? this._chartAxisSeq++ : -1;
+    const axisWidth = axisId >= 0 ? (this._chartAxisWidths?.get(axisId) || 0) : 0;
+    const xTicks = showAxisX ? chartXTicks(geom.t0, geom.span, chartXCount(axisWidth)) : [];
+    const plot = html`
       <span class="fcc-chart-wrap ${showTip ? 'has-tip' : ''}" style=${wrapStyle} data-chart-key=${showTip ? chartKey : nothing}
         @pointerdown=${onDown}
         @pointerup=${onUp}
@@ -5753,17 +5979,35 @@ class FlexCellsCard extends LitElement {
         @pointerleave=${showTip ? (e) => this._onChartPointerLeave(e) : nothing}>
         ${svg`
           <svg class=${classes.join(' ')} style=${svgStyle} viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-            ${geom.zeroY !== '' ? svg`<line class="fcc-chart-zero" x1="0" y1=${geom.zeroY} x2="100" y2=${geom.zeroY}></line>` : nothing}
+            ${this._chartGuideLines(cell, geom, false)}
             ${geom.avgY !== '' ? svg`<line class="fcc-chart-avg" x1="0" y1=${geom.avgY} x2="100" y2=${geom.avgY}></line>` : nothing}
             ${geom.bars ? svg`<path class="fcc-chart-fill" d=${geom.bars}></path>` : nothing}
             ${geom.fill ? svg`<path class="fcc-chart-fill" d=${geom.fill}></path>` : nothing}
             ${geom.line ? svg`<path class="fcc-chart-line" d=${geom.line}></path>` : nothing}
+            ${this._chartGuideLines(cell, geom, true)}
           </svg>
         `}
         ${showTip ? html`<span class="fcc-chart-guide" hidden></span>` : nothing}
         ${avgLabel ? html`<span class="fcc-chart-mark" style=${`top:${geom.avgY}%`}>${avgLabel}</span>` : nothing}
         ${nowLabel ? html`<span class="fcc-chart-now" style=${`top:${geom.lastY}%`}>${nowLabel}</span>` : nothing}
         ${showTip ? html`<span class="fcc-chart-tip" hidden></span>` : nothing}
+      </span>
+    `;
+    if (!showAxisY && !showAxisX) return plot;
+    const blockClass = `fcc-chart-block${showAxisY ? ' has-y' : ''}`;
+    return html`
+      <span class=${blockClass} data-axis-id=${axisId >= 0 ? String(axisId) : nothing}>
+        ${showAxisY ? html`<span class="fcc-chart-yaxis">${yTicks.map((text) => html`<span class="fcc-chart-ytick">${text}</span>`)}</span>` : nothing}
+        ${plot}
+        ${showAxisX ? html`<span class="fcc-chart-xaxis">${xTicks.map((text, i) => {
+          const last = xTicks.length - 1;
+          const style = i === 0
+            ? 'left:0'
+            : i === last
+              ? 'left:100%;transform:translateX(-100%)'
+              : `left:${((i / last) * 100).toFixed(2)}%;transform:translateX(-50%)`;
+          return html`<span class="fcc-chart-xtick" style=${style}>${text}</span>`;
+        })}</span>` : nothing}
       </span>
     `;
   }
@@ -6926,7 +7170,30 @@ class FlexCellsCard extends LitElement {
     return Number.isFinite(n) ? n : 16;
   }
 
+  _measureChartAxes() {
+    const nodes = this.renderRoot?.querySelectorAll?.('.fcc-chart-block[data-axis-id] .fcc-chart-wrap');
+    if (!nodes || !nodes.length) return;
+    if (!this._chartAxisWidths) this._chartAxisWidths = new Map();
+    let changed = false;
+    nodes.forEach((wrap) => {
+      const id = Number(wrap.parentElement?.dataset.axisId);
+      const width = wrap.clientWidth || 0;
+      if (!(width > 0) || !Number.isFinite(id)) return;
+      const prev = this._chartAxisWidths.get(id) || 0;
+      if (chartXCount(prev) !== chartXCount(width)) {
+        this._chartAxisWidths.set(id, width);
+        changed = true;
+      } else if (!this._chartAxisWidths.has(id)) {
+        this._chartAxisWidths.set(id, width);
+      }
+    });
+    if (changed) this.requestUpdate();
+  }
+
   render() {
+    this._chartAxisSeq = 0;
+    this._chartModelSeq = 0;
+    this._chartModels = new Map();
     const cfg = this.config || {};
     const autoEntities = this._buildRowsFromEntities(cfg);
     const rows = (autoEntities?.rows && autoEntities.rows.length)
@@ -7380,5 +7647,5 @@ window.customCards = window.customCards || [];
 window.customCards.push({
   type: 'flex-cells-card',
   name: 'Flex Cells Card',
-  description: 'A Lovelace card for Home Assistant that lets you add icons, text, entities, attributes, or input controls in flexible cell layouts - fully configurable from a visual editor, so no documentation is required to get started.',
+  description: 'A Lovelace card for Home Assistant that lets you add icons, text, entities, charts, attributes, or input controls in flexible cell layouts - fully configurable from a visual editor, so no documentation is required to get started.',
 });
