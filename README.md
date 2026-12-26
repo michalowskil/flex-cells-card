@@ -18,6 +18,7 @@ If you like this card, please consider giving it a ⭐ on GitHub: [![Star on Git
 - Per-cell **alignment**, **text transform**, **color**, **size**, **letter spacing**
 - Entities with unit handling and optional precision
 - Visual editor, drag-and-drop rows/columns, zebra rows, responsive columns
+- Optional freeze of the header row and first visible column for large tables
 - **HTML templates** thanks to which the card can look exactly as you want (HTML and CSS knowledge required)
 - Each cell and row allows you to configure **custom CSS**, you don't need to use "card_mod" for this
 
@@ -163,7 +164,8 @@ Common registry shortcuts are also exposed as `area_name`, `area_id`, `device_na
   `<fcc entity="sensor.living_room_temperature" />` — the entity state, without the unit.  
   `<fcc entity="sensor.living_room_temperature" unit />` — the same state with the entity unit. `unit="°C"` appends that text instead.  
   `<fcc entity="sensor.living_room_temperature" raw />` — the number with a dot and no thousands separator, ignoring the profile language. Use this wherever a comma would make the number invalid, for example in CSS. A tag without `raw` stays localized, so a temperature shown in a cell can keep its comma.  
-  `<fcc entity="climate.living_room" attribute="current_temperature" />` — one attribute or metadata path. `attr` is an alias of `attribute`.
+  `<fcc entity="climate.living_room" attribute="current_temperature" />` — one attribute or metadata path. `attr` is an alias of `attribute`.  
+  `<fcc entity="sensor.living_room_temperature" precision="1" />` — the same number with a fixed number of decimal places. `precision` works with `unit` and with `raw`.
 
   The visual editor edits this HTML in Home Assistant's code editor. Entity suggestions come from that editor. Cell and row custom CSS use the same editor.
 
@@ -172,7 +174,7 @@ Common registry shortcuts are also exposed as `area_name`, `area_id`, `device_na
   The tag inserts plain text, so it can sit in the page or inside another tag:
 
   ```html
-  Living room: <fcc entity="sensor.living_room_temperature" />
+  Living room: <fcc entity="sensor.living_room_temperature" precision="1" />
   <img src="<fcc entity='camera.front_door' attribute='entity_picture' />" />
   ```
 
@@ -266,6 +268,8 @@ column_count: 2
 card_padding: ""
 overflow_x: true
 header_from_first_row: false
+freeze_header: false
+freeze_first_column: false
 zebra: false
 narrow_breakpoint: ""
 text_size: ""
@@ -433,6 +437,9 @@ Relative examples assume the current time is `2026-04-05T14:34:37` and the local
 | `[literal text]` | Outputs text inside brackets literally, without parsing it as tokens. | Pattern `[Updated: ]YYYY[-]MM[-]DD` gives `Updated: 2026-04-05` |
 
 ## Changelog
+- v0.36.0 (Pre-release) —
+  - Optional freeze of the header row and the first visible column. `freeze_header` and `freeze_first_column` are off by default. Both work only when the first row is used as a header. `freeze_header` scrolls the table inside the card; if `max_height` is empty, the default is `70vh`. Merged rows and separators stay full width.
+  - `<fcc entity="sensor.temperature" precision="1" />` can set a fixed number of decimal places. `precision` works with `unit`, `raw`, and `attribute`.
 - v0.35.0 —
   - New cell type: chart. One entity's history, drawn as an area, a line, steps, or bars. The period and the height belong to the cell and have no maximum.
   - The chart can add a break on a missing reading, a scale rounded to even numbers, an average line, any number of reference lines (each with a value, color, thickness, stroke, a choice to stretch the scale to that value, and a choice to draw the line under or above the chart), the latest value with its difference from the start of the period, a pointer tooltip, and vertical and horizontal scales.

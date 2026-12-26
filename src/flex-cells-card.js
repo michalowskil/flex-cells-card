@@ -744,6 +744,37 @@ class FlexCellsCard extends LitElement {
     .datatable.zebra tbody tr.fc-zebra-alt td {
       background: color-mix(in srgb, var(--primary-text-color) 6%, transparent);
     }
+    .datatable.fcc-freeze {
+      border-collapse: separate;
+      border-spacing: 0;
+    }
+    .datatable.fcc-freeze-header thead th {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      background: color-mix(in srgb, var(--primary-text-color) 6%, var(--ha-card-background, var(--card-background-color, #fff)));
+    }
+    .datatable.fcc-freeze-col tbody tr.fcc-freeze-row > td.fcc-freeze-col,
+    .datatable.fcc-freeze-col thead th.fcc-freeze-col {
+      position: sticky;
+      left: 0;
+      z-index: 1;
+    }
+    .datatable.fcc-freeze-col tbody tr.fcc-freeze-row > td.fcc-freeze-col {
+      background: var(--ha-card-background, var(--card-background-color, #fff));
+      box-shadow: 1px 0 0 var(--divider-color, rgba(0,0,0,.12));
+    }
+    .datatable.fcc-freeze-col.zebra tbody tr.fcc-freeze-row.fc-zebra-alt > td.fcc-freeze-col {
+      background: color-mix(in srgb, var(--primary-text-color) 6%, var(--ha-card-background, var(--card-background-color, #fff)));
+    }
+    .datatable.fcc-freeze-header.fcc-freeze-col thead th.fcc-freeze-col {
+      z-index: 3;
+      box-shadow: 1px 0 0 var(--divider-color, rgba(0,0,0,.12));
+    }
+    .scroller.fcc-freeze-scroll {
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
+    }
     .fcc-preview-stack {
       display: grid;
       gap: 16px;
@@ -1288,6 +1319,8 @@ class FlexCellsCard extends LitElement {
     this.config = {
       overflow_x: true,
       header_from_first_row: false,
+      freeze_header: false,
+      freeze_first_column: false,
       zebra: false,
       column_widths: undefined,
       hide_on_narrow: undefined,
@@ -6038,6 +6071,7 @@ class FlexCellsCard extends LitElement {
     const hasRowIndex = rowIndex !== null && rowIndex !== undefined;
     const hasCellIndex = cellIndex !== null && cellIndex !== undefined;
     const cellCssClass = (hasRowIndex && hasCellIndex) ? this._cellCssClass(rowIndex, cellIndex) : '';
+    const freezeColClass = this._freezeColClass(cellIndex, span);
 
     if (type === 'icon') {
       const display = val;
@@ -6065,6 +6099,7 @@ class FlexCellsCard extends LitElement {
       const iconClasses = ['icon'];
       if (hasActions) iconClasses.push('clickable');
       if (cellCssClass) iconClasses.push(cellCssClass);
+      if (freezeColClass) iconClasses.push(freezeColClass);
       const iconClassAttr = iconClasses.join(' ');
 
       if (hasActions) {
@@ -6103,6 +6138,7 @@ class FlexCellsCard extends LitElement {
           : this._renderAttributeEditControl(cell, stateObj, attrEdit);
         const tokens = [];
         if (cellCssClass) tokens.push(cellCssClass);
+        if (freezeColClass) tokens.push(freezeColClass);
         const cls = tokens.join(' ');
         if (control !== null && control !== undefined) {
           return html`
@@ -6122,6 +6158,7 @@ class FlexCellsCard extends LitElement {
         const dynContent = this._resolveDynamicOverwriteContent(cell, _dyn, _textDecoration);
         const controlClasses = [];
         if (cellCssClass) controlClasses.push(cellCssClass);
+        if (freezeColClass) controlClasses.push(freezeColClass);
         const controlClassAttr = controlClasses.join(' ');
         return html`
           <th class=${controlClassAttr || nothing}
@@ -6150,6 +6187,7 @@ class FlexCellsCard extends LitElement {
       const baseTokens = [];
       if (mode === 'icon') baseTokens.push('icon');
       if (cellCssClass) baseTokens.push(cellCssClass);
+      if (freezeColClass) baseTokens.push(freezeColClass);
 
       if (hasActions) {
         const entityClassAttr = [...baseTokens, 'clickable'].join(' ');
@@ -6201,6 +6239,7 @@ class FlexCellsCard extends LitElement {
       const classTokens = ['fcc-chart-cell'];
       if (cellCssClass) classTokens.push(cellCssClass);
       if (parts.hasActions || parts.allowDefault) classTokens.push('clickable');
+      if (freezeColClass) classTokens.push(freezeColClass);
       const classAttr = classTokens.join(' ');
       const onKey = (e) => this._onCellKeydown(
         e,
@@ -6246,6 +6285,7 @@ class FlexCellsCard extends LitElement {
 
     const defaultClassTokens = hasActions ? ['clickable'] : [];
     if (cellCssClass) defaultClassTokens.push(cellCssClass);
+    if (freezeColClass) defaultClassTokens.push(freezeColClass);
     const defaultClassAttr = defaultClassTokens.join(' ');
 
     if (hasActions) {
@@ -6557,6 +6597,8 @@ class FlexCellsCard extends LitElement {
     if (rowIndex !== null && rowIndex !== undefined && cellIndex !== null && cellIndex !== undefined) {
       classTokens.push(this._cellCssClass(rowIndex, cellIndex));
     }
+    const freezeColClass = this._freezeColClass(cellIndex, span);
+    if (freezeColClass) classTokens.push(freezeColClass);
     const classAttr = classTokens.length ? classTokens.join(' ') : nothing;
 
     return html`
@@ -6848,7 +6890,7 @@ class FlexCellsCard extends LitElement {
     return value.toFixed(8).replace(/\.?0+$/, '');
   }
 
-  _renderTemplateEntityText(entityId, attribute, unitMode = false, raw = false) {
+  _renderTemplateEntityText(entityId, attribute, unitMode = false, raw = false, precision = null) {
     const id = typeof entityId === 'string' ? entityId.trim() : '';
     if (!id) return '';
     const stateObj = this.hass?.states?.[id];
@@ -6856,6 +6898,8 @@ class FlexCellsCard extends LitElement {
     const stub = { type: 'entity', value: id };
     const attr = typeof attribute === 'string' ? attribute.trim() : '';
     if (attr) stub.attribute = attr;
+    const normalizedPrecision = this._normalizePrecision(precision);
+    if (normalizedPrecision !== null) stub.precision = normalizedPrecision;
     if (unitMode === true) {
       const entityUnit = stateObj?.attributes?.unit_of_measurement;
       if (attr) {
@@ -6876,7 +6920,8 @@ class FlexCellsCard extends LitElement {
       if (source === undefined || source === null || source === '') return '';
       let text;
       if (this._isNumericState(source)) {
-        text = this._formatDotNumber(this._rescaleIfConfigured(stub, Number(source)));
+        const num = this._rescaleIfConfigured(stub, Number(source));
+        text = normalizedPrecision !== null ? num.toFixed(normalizedPrecision) : this._formatDotNumber(num);
       } else {
         text = (typeof source === 'object') ? JSON.stringify(source) : String(source);
       }
@@ -6961,9 +7006,10 @@ class FlexCellsCard extends LitElement {
         } else if (/(?:^|\s)raw(?=\s|$)/i.test(attrs)) {
           rawNumber = true;
         }
+        const precision = this._normalizePrecision(readAttrValue(attrs, 'precision'));
 
         if (entityId) {
-          slots.push({ type: 'entity', entityId, attribute, unitMode, raw: rawNumber });
+          slots.push({ type: 'entity', entityId, attribute, unitMode, raw: rawNumber, precision });
         } else if (hasRow && (hasCol || !hasColAttr)) {
           const colNumber = hasCol ? colNumberRaw : null;
           slots.push({ rowNumber, colNumber, styleValue, classValue, outputMode: normalizedMode });
@@ -7001,7 +7047,7 @@ class FlexCellsCard extends LitElement {
 
     const values = cached.slots.map((slot) => {
       if (slot?.type === 'entity') {
-        return this._renderTemplateEntityText(slot.entityId, slot.attribute, slot.unitMode, !!slot.raw);
+        return this._renderTemplateEntityText(slot.entityId, slot.attribute, slot.unitMode, !!slot.raw, slot.precision);
       }
       if (slot?.type === 'table') {
         const content = tableContent || html``;
@@ -7170,6 +7216,22 @@ class FlexCellsCard extends LitElement {
     return Number.isFinite(n) ? n : 16;
   }
 
+  _resolveFreezeMaxHeight(value) {
+    if (value === undefined || value === null || value === '') return '70vh';
+    if (typeof value === 'number' && Number.isFinite(value) && value > 0) return `${value}px`;
+    const raw = String(value).trim();
+    if (!raw) return '70vh';
+    if (/^\d+(\.\d+)?$/.test(raw)) return `${raw}px`;
+    return raw;
+  }
+
+  _freezeColClass(cellIndex, colSpan = 1) {
+    if (!this._freezeFirstColumnActive) return '';
+    if (Number(colSpan) > 1) return '';
+    if (cellIndex !== this._freezeVisibleColIndex) return '';
+    return 'fcc-freeze-col';
+  }
+
   _measureChartAxes() {
     const nodes = this.renderRoot?.querySelectorAll?.('.fcc-chart-block[data-axis-id] .fcc-chart-wrap');
     if (!nodes || !nodes.length) return;
@@ -7255,6 +7317,14 @@ class FlexCellsCard extends LitElement {
       }
       return 0;
     })();
+    const freezeHeaderActive = !!cfg.freeze_header && hasHeader;
+    const freezeFirstColumnActive = !!cfg.freeze_first_column && hasHeader;
+    const freezeActive = freezeHeaderActive || freezeFirstColumnActive;
+    this._freezeFirstColumnActive = freezeFirstColumnActive;
+    this._freezeVisibleColIndex = firstVisibleColumnIndex;
+    if (freezeActive) classes.push('fcc-freeze');
+    if (freezeHeaderActive) classes.push('fcc-freeze-header');
+    if (freezeFirstColumnActive) classes.push('fcc-freeze-col');
     const normalizedHideCols = this._normalizeHideColumns(cfg.hide_on_narrow, colCount);
     const bp = parseInt(cfg.narrow_breakpoint, 10);
     const hasBP = Number.isFinite(bp) && bp > 0;
@@ -7464,7 +7534,8 @@ class FlexCellsCard extends LitElement {
         return this._renderSeparatorRow(meta.row, effectiveVisibleCount);
       }
       if (meta.hidden) return html``;
-      const rowClassAttr = [meta.zebraClass, meta.rowCssClass].filter(Boolean).join(' ');
+      const freezeRowClass = (freezeFirstColumnActive && !meta.mergeColumns) ? 'fcc-freeze-row' : '';
+      const rowClassAttr = [meta.zebraClass, meta.rowCssClass, freezeRowClass].filter(Boolean).join(' ');
       if (meta.mergeColumns) {
         const cell = meta.cells[0] ?? { type: 'string', value: '', align: 'right' };
         const baseRowNumber = baseRowOrderMap.get(meta.row) || meta.rowOrder || 1;
@@ -7520,8 +7591,14 @@ class FlexCellsCard extends LitElement {
       </table>
     `;
 
-    const tableViewport = cfg.overflow_x
-      ? html`<div class="wrap"><div class="scroller" style="overflow-x:auto; overflow-y:hidden">${table}</div></div>`
+    const useScroller = !!cfg.overflow_x || freezeActive;
+    const freezeMaxHeight = freezeHeaderActive ? this._resolveFreezeMaxHeight(cfg.max_height) : '';
+    const scrollerStyle = freezeHeaderActive
+      ? `overflow:auto; max-height:${freezeMaxHeight}`
+      : 'overflow-x:auto; overflow-y:hidden';
+    const scrollerClass = freezeActive ? 'scroller fcc-freeze-scroll' : 'scroller';
+    const tableViewport = useScroller
+      ? html`<div class="wrap"><div class=${scrollerClass} style=${scrollerStyle}>${table}</div></div>`
       : html`<div class="wrap">${table}</div>`;
 
     const defaultCard = html`

@@ -709,6 +709,7 @@ class FlexCellsCardEditor extends LitElement {
     .cols2 > * { min-width: 0; }
     .muted { color: #888; font-size: 12px; margin-top: -4px; margin-bottom: 8px; }
     .muted.after-box { margin-top: 8px; }
+    .option-group.freeze-option .muted { margin: 0; }
     .datetime-token-help.no-bottom { margin-bottom: 0; }
     .rulehdr { color: #888; font-size: 12px; margin: 0 0 4px; }
     .mini { width: 140px; padding: 6px 8px; font-size: 13px; margin: 0; }
@@ -1425,6 +1426,9 @@ class FlexCellsCardEditor extends LitElement {
       card_padding: '',
       overflow_x: true,
       header_from_first_row: false,
+      freeze_header: false,
+      freeze_first_column: false,
+      max_height: '',
       zebra: false,
       narrow_breakpoint: '',
       text_size: '',
@@ -1789,6 +1793,7 @@ class FlexCellsCardEditor extends LitElement {
 
   _updateTextSize(e){ const v=(e.target.value||'').trim(); this._upd('text_size', v||''); }
   _updateCardPadding(e){ this._inputNumberAllowEmpty('card_padding', e); }
+  _updateMaxHeight(e){ const v=(e.target.value||'').trim(); this._upd('max_height', v||''); }
   _toggleCustomTemplate(e){
     this.config = { ...this.config, custom_template_enabled: !!e.target.checked };
     this._fireConfigChanged();
@@ -4103,6 +4108,25 @@ _styleValue(r,c,key,e){
         <div class="options">
           <label class="option"><input type="checkbox" .checked=${!!this.config.overflow_x} @change=${(e)=>this._toggle('overflow_x',e)} /> ${t(this.hass,"editor.overflow_x")}</label>
           <label class="option"><input type="checkbox" .checked=${!!this.config.header_from_first_row} @change=${(e)=>this._toggle('header_from_first_row',e)} /> ${t(this.hass,"editor.header_from_first")}</label>
+          <div class="option-group freeze-option">
+            <div class="muted">${t(this.hass,"editor.freeze_hint")}</div>
+            <label>
+              <input type="checkbox" .checked=${!!this.config.freeze_header} @change=${(e)=>this._toggle('freeze_header',e)} />
+              ${t(this.hass,"editor.freeze_header")}
+            </label>
+            ${this.config.freeze_header ? html`
+              <fcc-textfield
+                label=${t(this.hass,"editor.freeze_max_height")}
+                placeholder=${t(this.hass,"editor.freeze_max_height_placeholder")}
+                .value=${this.config.max_height ?? ''}
+                @input=${(e)=>this._updateMaxHeight(e)}>
+              </fcc-textfield>
+            ` : ''}
+            <label>
+              <input type="checkbox" .checked=${!!this.config.freeze_first_column} @change=${(e)=>this._toggle('freeze_first_column',e)} />
+              ${t(this.hass,"editor.freeze_first_column")}
+            </label>
+          </div>
           <div class="option-group zebra-option">
             <label>
               <input type="checkbox" .checked=${!!this.config.zebra} @change=${(e)=>this._toggle('zebra',e)} />
@@ -5879,7 +5903,7 @@ _styleValue(r,c,key,e){
       </div>
 
       <div style="font-size: 10px; margin-bottom: 10px;">
-        FCC v0.35.0
+        FCC v0.36.0-beta.1
         <span> • </span>
         <a target="_blank" rel="noopener" href="https://michalowskil.github.io/flex-cells-card/">Documentation</a>
         <span> • </span>
