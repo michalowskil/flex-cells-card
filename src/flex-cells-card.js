@@ -6062,7 +6062,36 @@ class FlexCellsCard extends LitElement {
     };
   }
 
-  _renderHeaderCell(cell, colSpan = 1, rowIndex = null, cellIndex = null) {
+  _rowDynColors(rowDyn) {
+    if (!rowDyn) return null;
+    const colors = {
+      ...(rowDyn.bg ? { bg: rowDyn.bg } : {}),
+      ...(rowDyn.fg ? { fg: rowDyn.fg } : {}),
+    };
+    return Object.keys(colors).length ? colors : null;
+  }
+
+  _applyCellTemplateContent(cell, content, templateCtx) {
+    if (!templateCtx || !cell?.custom_template_enabled) return content;
+    const tpl = typeof cell?.custom_template_html === 'string' ? cell.custom_template_html : '';
+    if (!tpl.trim()) return content;
+    const tplRows = templateCtx.templateRows || [];
+    const rowNumber = templateCtx.rowNumber || null;
+    const colNumber = templateCtx.colNumber || null;
+    const blockedCell = (rowNumber !== null && rowNumber !== undefined && colNumber !== null && colNumber !== undefined)
+      ? { row: rowNumber, col: colNumber }
+      : null;
+    const textFallback = this._renderTemplateCellText(tplRows, rowNumber, colNumber);
+    const rendered = this._renderCustomTemplate(tpl, tplRows, null, {
+      blockedCell,
+      blockedCellFallback: content,
+      blockedCellTextFallback: textFallback,
+      embed: true,
+    });
+    return (rendered !== null && rendered !== undefined) ? rendered : content;
+  }
+
+  _renderHeaderCell(cell, colSpan = 1, rowIndex = null, cellIndex = null, rowDyn = null, templateCtx = null) {
     const numericSpan = Number(colSpan);
     const span = Number.isFinite(numericSpan) && numericSpan > 1 ? numericSpan : 1;
     const type = cell?.type || 'string';
@@ -6072,10 +6101,14 @@ class FlexCellsCard extends LitElement {
     const hasCellIndex = cellIndex !== null && cellIndex !== undefined;
     const cellCssClass = (hasRowIndex && hasCellIndex) ? this._cellCssClass(rowIndex, cellIndex) : '';
     const freezeColClass = this._freezeColClass(cellIndex, span);
+    const rowDynBase = this._rowDynColors(rowDyn);
+    const mergeDyn = (cellDyn) => (cellDyn ? { ...(rowDynBase || {}), ...cellDyn } : rowDynBase);
+    const withTemplate = (content) => this._applyCellTemplateContent(cell, content, templateCtx);
+    const preventActionMenu = (e) => e.preventDefault();
 
     if (type === 'icon') {
       const display = val;
-      const dyn = this._evaluateDynColor(cell, type, display);
+      const dyn = mergeDyn(this._evaluateDynColor(cell, type, display));
       const { style: thStyle, textDecoration } = this._buildTextStyle(cell, type, align, dyn);
       const hasActions = this._hasCellActions(cell);
       const iconStyle = this._buildIconStyle(cell, dyn);
@@ -6095,6 +6128,7 @@ class FlexCellsCard extends LitElement {
       } else {
         content = display ? html`<ha-icon style=${iconStyle} icon="${display}"></ha-icon>` : '';
       }
+      content = withTemplate(content);
 
       const iconClasses = ['icon'];
       if (hasActions) iconClasses.push('clickable');
@@ -6111,6 +6145,7 @@ class FlexCellsCard extends LitElement {
               role="button"
               tabindex="0"
               aria-label=${aria}
+              @contextmenu=${preventActionMenu}
               @pointerdown=${(e) => this._onCellPointerDown(e, cell)}
               @pointerup=${(e) => this._onCellPointerUp(e, cell)}
               @pointercancel=${(e) => this._onCellPointerCancel(e)}
@@ -6130,7 +6165,7 @@ class FlexCellsCard extends LitElement {
       if (attrEdit.enabled && stateObj && (cell?.attribute || attrEdit.field)) {
         const displayRaw = this._formatEntityCell(cell, stateObj, false);
         const display = this._formatEntityCell(cell, stateObj, true);
-        const cellDyn = this._evaluateDynColor(cell, type, displayRaw);
+        const cellDyn = mergeDyn(this._evaluateDynColor(cell, type, displayRaw));
         const { style: _thStyle, textDecoration: _textDecoration } = this._buildTextStyle(cell, type, align, cellDyn);
         const dynContent = this._resolveDynamicOverwriteContent(cell, cellDyn, _textDecoration);
         const control = dynContent !== null && dynContent !== undefined
@@ -6145,7 +6180,7 @@ class FlexCellsCard extends LitElement {
             <th class=${cls || nothing}
                 colspan=${span}
                 style=${_thStyle}>
-              ${control}
+              ${withTemplate(control)}
             </th>
           `;
         }
@@ -6153,7 +6188,7 @@ class FlexCellsCard extends LitElement {
       if (cell?.show_control && stateObj && (domain === 'input_boolean' || domain === 'switch' || domain === 'input_number' || domain === 'number' || domain === 'input_select' || domain === 'select' || domain === 'input_button' || domain === 'button' || domain === 'input_datetime' || domain === 'datetime' || domain === 'date' || domain === 'time' || domain === 'input_text' || domain === 'text')) {
         const _dispRaw = this._formatEntityCell(cell, stateObj, false);
         const _disp = this._formatEntityCell(cell, stateObj, true);
-        const _dyn = this._evaluateDynColor(cell, type, _dispRaw);
+        const _dyn = mergeDyn(this._evaluateDynColor(cell, type, _dispRaw));
         const { style: _thStyle, textDecoration: _textDecoration } = this._buildTextStyle(cell, type, align, _dyn);
         const dynContent = this._resolveDynamicOverwriteContent(cell, _dyn, _textDecoration);
         const controlClasses = [];
@@ -6164,15 +6199,15 @@ class FlexCellsCard extends LitElement {
           <th class=${controlClassAttr || nothing}
               colspan=${span}
               style=${_thStyle}>
-            ${dynContent !== null && dynContent !== undefined
+            ${withTemplate(dynContent !== null && dynContent !== undefined
               ? dynContent
-              : this._renderEntityControl(cell, stateObj, val)}
+              : this._renderEntityControl(cell, stateObj, val))}
           </th>
         `;
       }
       const displayRaw = stateObj ? this._formatEntityCell(cell, stateObj, false) : 'n/a';
       const display = stateObj ? this._formatEntityCell(cell, stateObj, true) : 'n/a';
-      const dyn = this._evaluateDynColor(cell, type, displayRaw);
+      const dyn = mergeDyn(this._evaluateDynColor(cell, type, displayRaw));
       const baseMode = this._getEntityDisplayMode(cell);
       const dynMode = dyn && dyn.overwrite === 'entity'
         ? this._normalizeDynamicEntityDisplay(dyn.overwrite_entity_display)
@@ -6182,7 +6217,7 @@ class FlexCellsCard extends LitElement {
       const hasActions = this._hasCellActions(cell);
       const tapNone = this._tapActionIsExplicitNone(cell);
       const allowDefault = !hasActions && !tapNone;
-      const shown = this._buildEntityDisplayContent(cell, stateObj, display, dyn, textDecoration, mode);
+      const shown = withTemplate(this._buildEntityDisplayContent(cell, stateObj, display, dyn, textDecoration, mode));
       const aria = stateObj ? `${val}: ${display}` : val;
       const baseTokens = [];
       if (mode === 'icon') baseTokens.push('icon');
@@ -6199,6 +6234,7 @@ class FlexCellsCard extends LitElement {
               role="button"
               tabindex="0"
               aria-label=${aria}
+              @contextmenu=${preventActionMenu}
               @pointerdown=${(e) => this._onCellPointerDown(e, cell, val)}
               @pointerup=${(e) => this._onCellPointerUp(e, cell, val)}
               @pointercancel=${(e) => this._onCellPointerCancel(e)}
@@ -6233,7 +6269,7 @@ class FlexCellsCard extends LitElement {
     if (type === 'chart') {
       const stateObj = this.hass?.states?.[val];
       const stateText = stateObj?.state != null ? String(stateObj.state) : '';
-      const dyn = this._evaluateDynColor(cell, type, stateText);
+      const dyn = mergeDyn(this._evaluateDynColor(cell, type, stateText));
       const { style: thStyle, textDecoration } = this._buildTextStyle(cell, type, align, dyn);
       const parts = this._chartCellParts(cell, dyn, textDecoration);
       const classTokens = ['fcc-chart-cell'];
@@ -6241,6 +6277,7 @@ class FlexCellsCard extends LitElement {
       if (parts.hasActions || parts.allowDefault) classTokens.push('clickable');
       if (freezeColClass) classTokens.push(freezeColClass);
       const classAttr = classTokens.join(' ');
+      const chartContent = withTemplate(parts.content);
       const onKey = (e) => this._onCellKeydown(
         e,
         cell,
@@ -6256,16 +6293,17 @@ class FlexCellsCard extends LitElement {
               role="button"
               tabindex="0"
               aria-label=${parts.title || 'chart'}
+              @contextmenu=${parts.hasActions ? preventActionMenu : nothing}
               @keydown=${onKey}>
-            ${parts.content}
+            ${chartContent}
           </th>
         `;
       }
-      return html`<th class=${classAttr} colspan=${span} style=${thStyle} title=${parts.title || nothing}>${parts.content}</th>`;
+      return html`<th class=${classAttr} colspan=${span} style=${thStyle} title=${parts.title || nothing}>${chartContent}</th>`;
     }
 
     const display = val ?? '';
-    const dyn = this._evaluateDynColor(cell, type, display);
+    const dyn = mergeDyn(this._evaluateDynColor(cell, type, display));
     const { style: thStyle, textDecoration } = this._buildTextStyle(cell, type, align, dyn);
     const hasActions = this._hasCellActions(cell);
     let shown;
@@ -6282,6 +6320,7 @@ class FlexCellsCard extends LitElement {
     } else {
       shown = val ?? '';
     }
+    shown = withTemplate(shown);
 
     const defaultClassTokens = hasActions ? ['clickable'] : [];
     if (cellCssClass) defaultClassTokens.push(cellCssClass);
@@ -6297,6 +6336,7 @@ class FlexCellsCard extends LitElement {
             role="button"
             tabindex="0"
             aria-label=${aria}
+            @contextmenu=${preventActionMenu}
             @pointerdown=${(e) => this._onCellPointerDown(e, cell)}
             @pointerup=${(e) => this._onCellPointerUp(e, cell)}
             @pointercancel=${(e) => this._onCellPointerCancel(e)}
@@ -7365,7 +7405,9 @@ class FlexCellsCard extends LitElement {
       if (rowEntry?.row) baseRowOrderMap.set(rowEntry.row, rowEntry.rowOrder);
     };
 
+    let headerRowDyn = null;
     if (hasHeader && headerRow) {
+      headerRowDyn = this._rowDynColors(this._evaluateRowRules(headerRow));
       const headerCells = Array.isArray(headerRow?.cells) ? headerRow.cells : [];
       const headerRowIndex = headerIndex >= 0 ? headerIndex : null;
       const headerRowClass = headerRowIndex !== null ? this._rowCssClass(headerRowIndex) : '';
@@ -7380,7 +7422,7 @@ class FlexCellsCard extends LitElement {
           rowClass: headerRowClass,
           zebraClass: '',
           rowOrder: ++templateRowOrderSource,
-          rowDyn: null,
+          rowDyn: headerRowDyn,
           mergeColumns: true,
           cells: [withBold],
           colSpan: Math.max(1, effectiveVisibleCount),
@@ -7399,7 +7441,7 @@ class FlexCellsCard extends LitElement {
           rowClass: headerRowClass,
           zebraClass: '',
           rowOrder: ++templateRowOrderSource,
-          rowDyn: null,
+          rowDyn: headerRowDyn,
           mergeColumns: false,
           cells: filled,
           colSpan: 1,
@@ -7565,12 +7607,20 @@ class FlexCellsCard extends LitElement {
             <tr class=${headerIndex >= 0 ? this._rowCssClass(headerIndex) : nothing}>
               ${(() => {
       const cells = Array.isArray(headerRow?.cells) ? headerRow.cells : [];
+      const headerRowNumber = headerRow ? (baseRowOrderMap.get(headerRow) || 1) : 1;
       if (headerRow?.merge_columns) {
         const cell = cells[0] ?? { type: 'string', value: '', align: 'left', style: { bold: true } };
         const withBold = cell.style?.bold === undefined
           ? { ...cell, style: { ...(cell.style || {}), bold: true } }
           : cell;
-        return this._renderHeaderCell(withBold, Math.max(1, effectiveVisibleCount), headerIndex, firstVisibleColumnIndex);
+        return this._renderHeaderCell(
+          withBold,
+          Math.max(1, effectiveVisibleCount),
+          headerIndex,
+          firstVisibleColumnIndex,
+          headerRowDyn,
+          { templateRows: templateRowsSource, rowNumber: headerRowNumber, colNumber: 1 },
+        );
       }
       return Array.from({ length: colCount }, (_, i) => {
         if (hiddenColumnSet.has(i)) return nothing;
@@ -7578,7 +7628,14 @@ class FlexCellsCard extends LitElement {
         const withBold = cell.style?.bold === undefined
           ? { ...cell, style: { ...(cell.style || {}), bold: true } }
           : cell;
-        return this._renderHeaderCell(withBold, 1, headerIndex, i);
+        return this._renderHeaderCell(
+          withBold,
+          1,
+          headerIndex,
+          i,
+          headerRowDyn,
+          { templateRows: templateRowsSource, rowNumber: headerRowNumber, colNumber: i + 1 },
+        );
       });
     })()}
             </tr>

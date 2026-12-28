@@ -353,6 +353,10 @@ type: custom:flex-cells-card
 
     ![Dynamic color and size](examples/dynamic-color-and-size/images/dynamic-color-and-size-dark-300.gif)
     ![Dynamic color and size](examples/dynamic-color-and-size/images/dynamic-color-and-size-light-300.gif)
+  - [Home overview](https://github.com/michalowskil/flex-cells-card/blob/main/examples/home-overview/home-overview.md) - weather, room temperatures with charts, lights toggled from the room name, motion indicators, bedroom cover position, and power in one template card. [Read more...](https://github.com/michalowskil/flex-cells-card/blob/main/examples/home-overview/home-overview.md)
+
+    ![Home overview](examples/home-overview/images/dark-300.png)
+    ![Home overview](examples/home-overview/images/light-300.png)
 
 ## Translations
 If you'd like to help translate FCC editor, or improve an existing translation, please do so! You don't have to translate everything - just one string will do - and it's not difficult.
@@ -440,6 +444,8 @@ Relative examples assume the current time is `2026-04-05T14:34:37` and the local
 - v0.36.0 (Pre-release) —
   - Optional freeze of the header row and the first visible column. `freeze_header` and `freeze_first_column` are off by default. Both work only when the first row is used as a header. `freeze_header` scrolls the table inside the card; if `max_height` is empty, the default is `70vh`. Merged rows and separators stay full width.
   - `<fcc entity="sensor.temperature" precision="1" />` can set a fixed number of decimal places. `precision` works with `unit`, `raw`, and `attribute`.
+  - Header cells can use a custom cell template, the same way body cells can.
+  - Dynamic row rules can color the header row. A cell rule still wins over the row color. Hiding the whole header row stays off.
 - v0.35.0 —
   - New cell type: chart. One entity's history, drawn as an area, a line, steps, or bars. The period and the height belong to the cell and have no maximum.
   - The chart can add a break on a missing reading, a scale rounded to even numbers, an average line, any number of reference lines (each with a value, color, thickness, stroke, a choice to stretch the scale to that value, and a choice to draw the line under or above the chart), the latest value with its difference from the start of the period, a pointer tooltip, and vertical and horizontal scales.

@@ -249,6 +249,7 @@
     "scale_hint": "Numerischen Wert von einem Bereich in einen anderen abbilden (z. B. 0-255 → 0-100).",
     "dynamic_title": "Dynamische Regeln (Zelle): Farb- & Inhalts-Übersteuerung",
     "dynamic_row_title": "Dynamische Regeln (Zeile): Farben und Zeilenausblenden",
+    "dynamic_row_title_header": "Dynamische Regeln (Zeile): Farben",
     "dynamic_hint": "Regeln von oben nach unten prüfen, die letzte Übereinstimmung gewinnt. Weitere Details:",
     "dynamic_docs": "",
     "datetime_format": "Datums-/Zeitformat & Textüberschreibung",

@@ -1,0 +1,1152 @@
+rows:
+  - cells:
+      - type: entity
+        value: weather.forecast_dom
+        align: center
+        entity_display: icon
+        style:
+          icon_size: 42px
+  - cells:
+      - type: entity
+        value: weather.forecast_dom
+        align: left
+        style:
+          text_transform: capitalize
+          color: var(--secondary-text-color)
+  - cells:
+      - type: entity
+        value: weather.forecast_dom
+        attribute: temperature
+        align: right
+        unit: °C
+        precision: 1
+        style:
+          font_size: 28px
+          bold: true
+  - cells:
+      - type: entity
+        value: weather.forecast_dom
+        attribute: humidity
+        align: left
+        unit: '%'
+        precision: 0
+        style:
+          color: var(--secondary-text-color)
+  - cells:
+      - type: entity
+        value: light.oswietlenie_w_salonie
+        align: left
+        custom_template_enabled: true
+        custom_template_html: |-
+          <span class="room-name"><ha-icon icon="mdi:sofa-outline"></ha-icon>Living room</span>
+        tap_action:
+          action: toggle
+        hold_action:
+          action: more-info
+        dyn_color:
+          - entity: ''
+            attr: ''
+            op: '='
+            val: 'on'
+            fg: '#ffd166'
+          - entity: ''
+            attr: ''
+            op: '='
+            val: 'off'
+            fg: var(--secondary-text-color)
+  - cells:
+      - type: entity
+        value: binary_sensor.sensor_ruchu_w_salonie_occupancy
+        align: right
+        entity_display: icon_value
+        attribute: last_changed
+        datetime_format: REL_SHORT
+        tap_action:
+          action: more-info
+        style:
+          icon_size: 18px
+          font_size: 12px
+        dyn_color:
+          - entity: binary_sensor.sensor_ruchu_w_salonie_occupancy
+            attr: ''
+            op: '='
+            val: 'on'
+            fg: '#3ddc97'
+          - entity: binary_sensor.sensor_ruchu_w_salonie_occupancy
+            attr: ''
+            op: '='
+            val: 'off'
+            fg: var(--secondary-text-color)
+  - cells:
+      - type: entity
+        value: sensor.atc_salon_temperature
+        align: left
+        use_entity_unit: true
+        precision: 1
+        style:
+          font_size: 22px
+          bold: true
+        dyn_color:
+          - entity: ''
+            attr: ''
+            op: '>='
+            val: '25'
+            fg: '#ff6b4a'
+          - entity: ''
+            attr: ''
+            op: <=
+            val: '18'
+            fg: '#4aa3ff'
+  - cells:
+      - type: entity
+        value: sensor.atc_salon_humidity
+        align: left
+        use_entity_unit: true
+        precision: 0
+        style:
+          color: var(--secondary-text-color)
+  - cells:
+      - type: chart
+        value: sensor.atc_salon_temperature
+        chart_hours: 12
+        chart_height: 34
+        chart_style: area
+        chart_tooltip: true
+        style:
+          color: '#ff8a4c'
+  - cells:
+      - type: entity
+        value: light.oswietlenie_w_kuchni
+        align: left
+        custom_template_enabled: true
+        custom_template_html: |-
+          <span class="room-name"><ha-icon icon="mdi:fridge-outline"></ha-icon>Kitchen</span>
+        tap_action:
+          action: toggle
+        hold_action:
+          action: more-info
+        dyn_color:
+          - entity: ''
+            attr: ''
+            op: '='
+            val: 'on'
+            fg: '#ffd166'
+          - entity: ''
+            attr: ''
+            op: '='
+            val: 'off'
+            fg: var(--secondary-text-color)
+  - cells:
+      - type: entity
+        value: binary_sensor.sensor_ruchu_w_kuchni_occupancy
+        align: right
+        entity_display: icon_value
+        attribute: last_changed
+        datetime_format: REL_SHORT
+        tap_action:
+          action: more-info
+        style:
+          icon_size: 18px
+          font_size: 12px
+        dyn_color:
+          - entity: binary_sensor.sensor_ruchu_w_kuchni_occupancy
+            attr: ''
+            op: '='
+            val: 'on'
+            fg: '#3ddc97'
+          - entity: binary_sensor.sensor_ruchu_w_kuchni_occupancy
+            attr: ''
+            op: '='
+            val: 'off'
+            fg: var(--secondary-text-color)
+  - cells:
+      - type: entity
+        value: sensor.atc_kuchnia_temperature
+        align: left
+        use_entity_unit: true
+        precision: 1
+        style:
+          font_size: 22px
+          bold: true
+        dyn_color:
+          - entity: ''
+            attr: ''
+            op: '>='
+            val: '25'
+            fg: '#ff6b4a'
+          - entity: ''
+            attr: ''
+            op: <=
+            val: '18'
+            fg: '#4aa3ff'
+  - cells:
+      - type: entity
+        value: sensor.atc_kuchnia_humidity
+        align: left
+        use_entity_unit: true
+        precision: 0
+        style:
+          color: var(--secondary-text-color)
+  - cells:
+      - type: chart
+        value: sensor.atc_kuchnia_temperature
+        chart_hours: 12
+        chart_height: 34
+        chart_style: area
+        chart_tooltip: true
+        style:
+          color: '#ff8a4c'
+  - cells:
+      - type: entity
+        value: light.oswietlenie_w_sypialni
+        align: left
+        custom_template_enabled: true
+        custom_template_html: |-
+          <span class="room-name"><ha-icon icon="mdi:bed-outline"></ha-icon>Bedroom</span>
+        tap_action:
+          action: toggle
+        hold_action:
+          action: more-info
+        dyn_color:
+          - entity: ''
+            attr: ''
+            op: '='
+            val: 'on'
+            fg: '#ffd166'
+          - entity: ''
+            attr: ''
+            op: '='
+            val: 'off'
+            fg: var(--secondary-text-color)
+  - cells:
+      - type: entity
+        value: binary_sensor.sensor_ruchu_w_sypialni_occupancy
+        align: right
+        entity_display: icon_value
+        attribute: last_changed
+        datetime_format: REL_SHORT
+        tap_action:
+          action: more-info
+        style:
+          icon_size: 18px
+          font_size: 12px
+        dyn_color:
+          - entity: binary_sensor.sensor_ruchu_w_sypialni_occupancy
+            attr: ''
+            op: '='
+            val: 'on'
+            fg: '#3ddc97'
+          - entity: binary_sensor.sensor_ruchu_w_sypialni_occupancy
+            attr: ''
+            op: '='
+            val: 'off'
+            fg: var(--secondary-text-color)
+  - cells:
+      - type: entity
+        value: sensor.atc_sypialnia_temperature
+        align: left
+        use_entity_unit: true
+        precision: 1
+        style:
+          font_size: 22px
+          bold: true
+        dyn_color:
+          - entity: ''
+            attr: ''
+            op: '>='
+            val: '25'
+            fg: '#ff6b4a'
+          - entity: ''
+            attr: ''
+            op: <=
+            val: '18'
+            fg: '#4aa3ff'
+  - cells:
+      - type: entity
+        value: sensor.atc_sypialnia_humidity
+        align: left
+        use_entity_unit: true
+        precision: 0
+        style:
+          color: var(--secondary-text-color)
+  - cells:
+      - type: entity
+        value: cover.roleta_w_sypialni
+        align: left
+        attribute: current_position
+        unit: '%'
+        precision: 0
+        entity_display: icon_value
+        tap_action:
+          action: more-info
+        style:
+          icon_size: 16px
+          font_size: 12px
+          color: var(--secondary-text-color)
+        dyn_color:
+          - conditions:
+              - entity: cover.roleta_w_sypialni
+                op: '='
+                val: opening
+            fg: '#7aa2ff'
+            overwrite: icon
+            icon: mdi:arrow-up
+            icon_text: Opening
+          - conditions:
+              - entity: cover.roleta_w_sypialni
+                op: '='
+                val: closing
+            fg: '#7aa2ff'
+            overwrite: icon
+            icon: mdi:arrow-down
+            icon_text: Closing
+  - cells:
+      - type: icon
+        value: mdi:arrow-up
+        align: center
+        tap_action:
+          action: perform-action
+          perform_action: cover.open_cover
+          target:
+            entity_id: cover.roleta_w_sypialni
+        style:
+          icon_size: 18px
+        dyn_color:
+          - conditions:
+              - entity: cover.roleta_w_sypialni
+                attr: current_position
+                op: '='
+                val: '100'
+            fg: var(--disabled-text-color, var(--secondary-text-color))
+          - conditions:
+              - entity: cover.roleta_w_sypialni
+                op: '='
+                val: opening
+            fg: '#7aa2ff'
+  - cells:
+      - type: icon
+        value: mdi:stop
+        align: center
+        tap_action:
+          action: perform-action
+          perform_action: cover.stop_cover
+          target:
+            entity_id: cover.roleta_w_sypialni
+        style:
+          icon_size: 18px
+  - cells:
+      - type: icon
+        value: mdi:arrow-down
+        align: center
+        tap_action:
+          action: perform-action
+          perform_action: cover.close_cover
+          target:
+            entity_id: cover.roleta_w_sypialni
+        style:
+          icon_size: 18px
+        dyn_color:
+          - conditions:
+              - entity: cover.roleta_w_sypialni
+                op: '='
+                val: closed
+            fg: var(--disabled-text-color, var(--secondary-text-color))
+          - conditions:
+              - entity: cover.roleta_w_sypialni
+                op: '='
+                val: closing
+            fg: '#7aa2ff'
+  - cells:
+      - type: chart
+        value: sensor.atc_sypialnia_temperature
+        chart_hours: 12
+        chart_height: 34
+        chart_style: area
+        chart_tooltip: true
+        style:
+          color: '#7aa2ff'
+  - cells:
+      - type: entity
+        value: light.oswietlenie_w_lazience
+        align: left
+        custom_template_enabled: true
+        custom_template_html: |-
+          <span class="room-name"><ha-icon icon="mdi:shower-head"></ha-icon>Bathroom</span>
+        tap_action:
+          action: toggle
+        hold_action:
+          action: more-info
+        dyn_color:
+          - entity: ''
+            attr: ''
+            op: '='
+            val: 'on'
+            fg: '#ffd166'
+          - entity: ''
+            attr: ''
+            op: '='
+            val: 'off'
+            fg: var(--secondary-text-color)
+  - cells:
+      - type: entity
+        value: binary_sensor.czujnik_obecnosci_w_lazience_occupancy
+        align: right
+        entity_display: icon_value
+        attribute: last_changed
+        datetime_format: REL_SHORT
+        tap_action:
+          action: more-info
+        style:
+          icon_size: 18px
+          font_size: 12px
+        dyn_color:
+          - entity: binary_sensor.czujnik_obecnosci_w_lazience_occupancy
+            attr: ''
+            op: '='
+            val: 'on'
+            fg: '#3ddc97'
+          - entity: binary_sensor.czujnik_obecnosci_w_lazience_occupancy
+            attr: ''
+            op: '='
+            val: 'off'
+            fg: var(--secondary-text-color)
+  - cells:
+      - type: entity
+        value: sensor.kabina_prysznicowa_temperature
+        align: left
+        use_entity_unit: true
+        precision: 1
+        style:
+          font_size: 22px
+          bold: true
+        dyn_color:
+          - entity: ''
+            attr: ''
+            op: '>='
+            val: '25'
+            fg: '#ff6b4a'
+          - entity: ''
+            attr: ''
+            op: <=
+            val: '18'
+            fg: '#4aa3ff'
+  - cells:
+      - type: entity
+        value: sensor.kabina_prysznicowa_humidity
+        align: left
+        use_entity_unit: true
+        precision: 0
+        style:
+          color: var(--secondary-text-color)
+  - cells:
+      - type: chart
+        value: sensor.kabina_prysznicowa_temperature
+        chart_hours: 12
+        chart_height: 34
+        chart_style: area
+        chart_tooltip: true
+        style:
+          color: '#4ecdc4'
+  - cells:
+      - type: entity
+        value: sensor.kinkiety_salon_power
+        align: left
+        use_entity_unit: true
+        precision: 0
+        style:
+          font_size: 22px
+          bold: true
+  - cells:
+      - type: entity
+        value: sensor.kinkiety_salon_energy
+        align: right
+        use_entity_unit: true
+        precision: 1
+        style:
+          color: var(--secondary-text-color)
+  - cells:
+      - type: chart
+        value: sensor.kinkiety_salon_power
+        chart_hours: 24
+        chart_height: 56
+        chart_style: step
+        chart_tooltip: true
+        chart_axis_x: true
+        style:
+          color: '#3ddc97'
+  - cells:
+      - type: entity
+        value: climate.samsung_ac
+        align: left
+        tap_action:
+          action: more-info
+        style:
+          text_transform: capitalize
+          color: var(--secondary-text-color)
+  - cells:
+      - type: entity
+        value: climate.samsung_ac
+        attribute: temperature
+        align: center
+        unit: °C
+        precision: 0
+        attr_edit:
+          enabled: true
+          service: climate.set_temperature
+          field: temperature
+          control: stepper
+          min: 16
+          max: 30
+          step: 1
+        style:
+          font_size: 13px
+  - cells:
+      - type: entity
+        value: binary_sensor.drzwi_do_mieszkania_contact
+        align: center
+        entity_display: icon
+        tap_action:
+          action: more-info
+        style:
+          icon_size: 18px
+        dyn_color:
+          - entity: binary_sensor.drzwi_do_mieszkania_contact
+            op: '='
+            val: 'on'
+            fg: '#ff8a4c'
+            overwrite: icon
+            icon: mdi:door-open
+          - entity: binary_sensor.drzwi_do_mieszkania_contact
+            op: '='
+            val: 'off'
+            fg: var(--secondary-text-color)
+            overwrite: icon
+            icon: mdi:door-closed
+  - cells:
+      - type: entity
+        value: binary_sensor.balkon_contact
+        align: center
+        entity_display: icon
+        tap_action:
+          action: more-info
+        style:
+          icon_size: 18px
+        dyn_color:
+          - entity: binary_sensor.balkon_contact
+            op: '='
+            val: 'on'
+            fg: '#ff8a4c'
+            overwrite: icon
+            icon: mdi:balcony
+          - entity: binary_sensor.balkon_contact
+            op: '='
+            val: 'off'
+            fg: var(--secondary-text-color)
+            overwrite: icon
+            icon: mdi:balcony
+  - cells:
+      - type: entity
+        value: binary_sensor.balkon_francuski_contact
+        align: center
+        entity_display: icon
+        tap_action:
+          action: more-info
+        style:
+          icon_size: 18px
+        dyn_color:
+          - entity: binary_sensor.balkon_francuski_contact
+            op: '='
+            val: 'on'
+            fg: '#ff8a4c'
+            overwrite: icon
+            icon: mdi:door-sliding-open
+          - entity: binary_sensor.balkon_francuski_contact
+            op: '='
+            val: 'off'
+            fg: var(--secondary-text-color)
+            overwrite: icon
+            icon: mdi:door-sliding
+  - cells:
+      - type: entity
+        value: binary_sensor.okno_w_salonie_contact
+        align: center
+        entity_display: icon
+        tap_action:
+          action: more-info
+        style:
+          icon_size: 16px
+        dyn_color:
+          - entity: binary_sensor.okno_w_salonie_contact
+            op: '='
+            val: 'on'
+            fg: '#ff8a4c'
+          - entity: binary_sensor.okno_w_salonie_contact
+            op: '='
+            val: 'off'
+            fg: var(--secondary-text-color)
+  - cells:
+      - type: entity
+        value: binary_sensor.okno_w_sypialni_contact
+        align: center
+        entity_display: icon
+        tap_action:
+          action: more-info
+        style:
+          icon_size: 16px
+        dyn_color:
+          - entity: binary_sensor.okno_w_sypialni_contact
+            op: '='
+            val: 'on'
+            fg: '#ff8a4c'
+          - entity: binary_sensor.okno_w_sypialni_contact
+            op: '='
+            val: 'off'
+            fg: var(--secondary-text-color)
+  - cells:
+      - type: entity
+        value: fan.wentylator_w_kuchni
+        align: center
+        entity_display: icon
+        tap_action:
+          action: toggle
+        hold_action:
+          action: more-info
+        style:
+          icon_size: 18px
+        dyn_color:
+          - entity: fan.wentylator_w_kuchni
+            op: '='
+            val: 'on'
+            fg: '#3ddc97'
+          - entity: fan.wentylator_w_kuchni
+            op: '='
+            val: 'off'
+            fg: var(--secondary-text-color)
+  - cells:
+      - type: entity
+        value: fan.wentylator_w_lazience
+        align: center
+        entity_display: icon
+        tap_action:
+          action: toggle
+        hold_action:
+          action: more-info
+        style:
+          icon_size: 18px
+        dyn_color:
+          - entity: fan.wentylator_w_lazience
+            op: '='
+            val: 'on'
+            fg: '#3ddc97'
+          - entity: fan.wentylator_w_lazience
+            op: '='
+            val: 'off'
+            fg: var(--secondary-text-color)
+  - cells:
+      - type: entity
+        value: sensor.atc_salon_battery
+        align: center
+        entity_display: icon_value
+        use_entity_unit: true
+        precision: 0
+        tap_action:
+          action: more-info
+        style:
+          icon_size: 14px
+          font_size: 11px
+        dyn_color:
+          - entity: sensor.atc_salon_battery
+            op: <=
+            val: '40'
+            fg: '#ff6b4a'
+          - entity: sensor.atc_salon_battery
+            op: '>'
+            val: '40'
+            fg: var(--secondary-text-color)
+  - cells:
+      - type: entity
+        value: sensor.roleta_w_sypialni_battery
+        align: center
+        entity_display: icon_value
+        use_entity_unit: true
+        precision: 0
+        tap_action:
+          action: more-info
+        style:
+          icon_size: 14px
+          font_size: 11px
+        dyn_color:
+          - entity: sensor.roleta_w_sypialni_battery
+            op: <=
+            val: '40'
+            fg: '#ff6b4a'
+          - entity: sensor.roleta_w_sypialni_battery
+            op: '>'
+            val: '40'
+            fg: var(--secondary-text-color)
+  - cells:
+      - type: entity
+        value: sensor.kabina_prysznicowa_battery
+        align: center
+        entity_display: icon_value
+        use_entity_unit: true
+        precision: 0
+        tap_action:
+          action: more-info
+        style:
+          icon_size: 14px
+          font_size: 11px
+        dyn_color:
+          - entity: sensor.kabina_prysznicowa_battery
+            op: <=
+            val: '40'
+            fg: '#ff6b4a'
+          - entity: sensor.kabina_prysznicowa_battery
+            op: '>'
+            val: '40'
+            fg: var(--secondary-text-color)
+  - cells:
+      - type: entity
+        value: sensor.balkon_na_zewnatrz_battery
+        align: center
+        entity_display: icon_value
+        use_entity_unit: true
+        precision: 0
+        tap_action:
+          action: more-info
+        style:
+          icon_size: 14px
+          font_size: 11px
+          color: '#ff6b4a'
+        dyn_color:
+          - entity: sensor.balkon_na_zewnatrz_battery
+            op: '>'
+            val: '40'
+            overwrite: hide
+  - cells:
+      - type: entity
+        value: sensor.atc_kuchnia_battery
+        align: center
+        entity_display: icon_value
+        use_entity_unit: true
+        precision: 0
+        tap_action:
+          action: more-info
+        style:
+          icon_size: 14px
+          font_size: 11px
+        dyn_color:
+          - entity: sensor.atc_kuchnia_battery
+            op: <=
+            val: '40'
+            fg: '#ff6b4a'
+          - entity: sensor.atc_kuchnia_battery
+            op: '>'
+            val: '40'
+            fg: var(--secondary-text-color)
+  - cells:
+      - type: entity
+        value: sensor.atc_sypialnia_battery
+        align: center
+        entity_display: icon_value
+        use_entity_unit: true
+        precision: 0
+        tap_action:
+          action: more-info
+        style:
+          icon_size: 14px
+          font_size: 11px
+        dyn_color:
+          - entity: sensor.atc_sypialnia_battery
+            op: <=
+            val: '40'
+            fg: '#ff6b4a'
+          - entity: sensor.atc_sypialnia_battery
+            op: '>'
+            val: '40'
+            fg: var(--secondary-text-color)
+  - cells:
+      - type: entity
+        value: climate.samsung_ac
+        align: center
+        entity_display: icon
+        tap_action:
+          action: more-info
+        style:
+          icon_size: 20px
+        dyn_color:
+          - entity: climate.samsung_ac
+            op: '='
+            val: 'off'
+            fg: var(--secondary-text-color)
+          - entity: climate.samsung_ac
+            op: '='
+            val: heat
+            fg: '#ff8a4c'
+          - entity: climate.samsung_ac
+            op: '='
+            val: cool
+            fg: '#4aa3ff'
+  - cells:
+      - type: entity
+        value: climate.samsung_ac
+        attribute: current_temperature
+        align: left
+        unit: °C
+        precision: 1
+        tap_action:
+          action: more-info
+        style:
+          font_size: 12px
+          color: var(--secondary-text-color)
+  - cells:
+      - type: icon
+        value: mdi:power
+        align: center
+        tap_action:
+          action: perform-action
+          perform_action: climate.set_hvac_mode
+          target:
+            entity_id: climate.samsung_ac
+          data:
+            hvac_mode: 'off'
+        style:
+          icon_size: 16px
+        dyn_color:
+          - entity: climate.samsung_ac
+            op: '='
+            val: 'off'
+            fg: '#ff6b4a'
+  - cells:
+      - type: icon
+        value: mdi:fire
+        align: center
+        tap_action:
+          action: perform-action
+          perform_action: climate.set_hvac_mode
+          target:
+            entity_id: climate.samsung_ac
+          data:
+            hvac_mode: heat
+        style:
+          icon_size: 16px
+        dyn_color:
+          - entity: climate.samsung_ac
+            op: '='
+            val: heat
+            fg: '#ff8a4c'
+  - cells:
+      - type: icon
+        value: mdi:snowflake
+        align: center
+        tap_action:
+          action: perform-action
+          perform_action: climate.set_hvac_mode
+          target:
+            entity_id: climate.samsung_ac
+          data:
+            hvac_mode: cool
+        style:
+          icon_size: 16px
+        dyn_color:
+          - entity: climate.samsung_ac
+            op: '='
+            val: cool
+            fg: '#4aa3ff'
+column_count: 1
+card_padding: 12
+overflow_x: false
+header_from_first_row: false
+zebra: false
+narrow_breakpoint: ''
+text_size: ''
+cell_padding:
+  top: 0
+  right: 0
+  bottom: 0
+  left: 0
+custom_template_enabled: true
+custom_template_html: |-
+  <style>
+    .home {
+      display: grid;
+      gap: 12px;
+      color: var(--primary-text-color);
+    }
+    .hero {
+      display: grid;
+      grid-template-columns: 52px 1fr auto;
+      gap: 10px;
+      align-items: center;
+      padding: 12px 14px;
+      border-radius: 18px;
+      background:
+        radial-gradient(120px 80px at 0% 0%, color-mix(in srgb, #4aa3ff 28%, transparent), transparent 70%),
+        color-mix(in srgb, var(--primary-text-color) 6%, transparent);
+    }
+    .hero-title {
+      font-size: 18px;
+      font-weight: 700;
+      line-height: 1.15;
+    }
+    .hero-sub {
+      margin-top: 3px;
+      font-size: 13px;
+      color: var(--secondary-text-color);
+    }
+    .hero-temp {
+      text-align: right;
+    }
+    .hero-status {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-top: 6px;
+      grid-column: 1 / -1;
+    }
+    .hero-openings {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .hero-climate {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    .hero-climate .ctrl-step-button {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+    }
+    .hero-climate .ctrl-stepper-value {
+      min-width: 2.8em;
+      font-size: 12px;
+    }
+    .room-flags {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 4px;
+      min-height: 18px;
+    }
+    .rooms {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .room {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 10px 12px 8px;
+      border-radius: 16px;
+      background: color-mix(in srgb, var(--primary-text-color) 5%, transparent);
+    }
+    .room-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .room-name {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+    }
+    .room-name ha-icon {
+      --mdc-icon-size: 18px;
+    }
+    .room-motion {
+      flex: 0 0 auto;
+      line-height: 1;
+      white-space: nowrap;
+    }
+    .room-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      margin-top: 4px;
+    }
+    .room-cover {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-top: 4px;
+      line-height: 1;
+    }
+    .room-cover-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .room-chart,
+    .energy-chart {
+      width: 100%;
+      margin-top: 4px;
+    }
+    .room-chart {
+      margin-top: auto;
+      padding-top: 4px;
+    }
+    .room-chart .fcc-template-cell,
+    .energy-chart .fcc-template-cell,
+    .room-chart .fcc-chart-block,
+    .energy-chart .fcc-chart-block,
+    .room-chart .fcc-chart-wrap,
+    .energy-chart .fcc-chart-wrap,
+    .room-chart .fcc-chart,
+    .energy-chart .fcc-chart {
+      display: flex !important;
+      width: 100% !important;
+      min-width: 0 !important;
+      max-width: 100% !important;
+    }
+    .room-chart .fcc-chart-block,
+    .energy-chart .fcc-chart-block {
+      display: grid !important;
+    }
+    .energy {
+      padding: 12px 14px 8px;
+      border-radius: 18px;
+      background: color-mix(in srgb, #3ddc97 10%, transparent);
+    }
+    .energy-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+    .energy-label {
+      font-size: 13px;
+      color: var(--secondary-text-color);
+    }
+    @media (max-width: 420px) {
+      .rooms { grid-template-columns: 1fr; }
+    }
+  </style>
+
+  <div class="home">
+    <div class="hero">
+      <fcc row="1" col="1" />
+      <div>
+        <div class="hero-title">Home</div>
+        <div class="hero-sub">
+          <fcc entity="weather.forecast_dom" />
+          ·
+          <fcc row="4" col="1" />
+        </div>
+      </div>
+      <div class="hero-temp">
+        <fcc row="3" col="1" />
+      </div>
+      <div class="hero-status">
+        <div class="hero-openings">
+          <fcc row="34" col="1" />
+          <fcc row="35" col="1" />
+          <fcc row="36" col="1" />
+          <fcc row="44" col="1" />
+        </div>
+        <div class="hero-climate">
+          <fcc row="47" col="1" />
+          <fcc row="32" col="1" />
+          <fcc row="48" col="1" />
+          <fcc row="33" col="1" />
+          <fcc row="49" col="1" />
+          <fcc row="50" col="1" />
+          <fcc row="51" col="1" />
+        </div>
+      </div>
+    </div>
+
+    <div class="rooms">
+      <div class="room">
+        <div class="room-head">
+          <fcc row="5" col="1" />
+          <div class="room-motion"><fcc row="6" col="1" /></div>
+        </div>
+        <div class="room-flags">
+          <fcc row="37" col="1" />
+          <fcc row="41" col="1" />
+        </div>
+        <div class="room-meta">
+          <fcc row="7" col="1" />
+          <fcc row="8" col="1" />
+        </div>
+        <div class="room-chart"><fcc row="9" col="1" /></div>
+      </div>
+      <div class="room">
+        <div class="room-head">
+          <fcc row="10" col="1" />
+          <div class="room-motion"><fcc row="11" col="1" /></div>
+        </div>
+        <div class="room-flags">
+          <fcc row="39" col="1" />
+          <fcc row="45" col="1" />
+        </div>
+        <div class="room-meta">
+          <fcc row="12" col="1" />
+          <fcc row="13" col="1" />
+        </div>
+        <div class="room-chart"><fcc row="14" col="1" /></div>
+      </div>
+      <div class="room">
+        <div class="room-head">
+          <fcc row="15" col="1" />
+          <div class="room-motion"><fcc row="16" col="1" /></div>
+        </div>
+        <div class="room-flags">
+          <fcc row="38" col="1" />
+          <fcc row="46" col="1" />
+        </div>
+        <div class="room-meta">
+          <fcc row="17" col="1" />
+          <fcc row="18" col="1" />
+        </div>
+        <div class="room-cover">
+          <fcc row="19" col="1" />
+          <fcc row="42" col="1" />
+          <div class="room-cover-actions">
+            <fcc row="20" col="1" />
+            <fcc row="21" col="1" />
+            <fcc row="22" col="1" />
+          </div>
+        </div>
+        <div class="room-chart"><fcc row="23" col="1" /></div>
+      </div>
+      <div class="room">
+        <div class="room-head">
+          <fcc row="24" col="1" />
+          <div class="room-motion"><fcc row="25" col="1" /></div>
+        </div>
+        <div class="room-flags">
+          <fcc row="40" col="1" />
+          <fcc row="43" col="1" />
+        </div>
+        <div class="room-meta">
+          <fcc row="26" col="1" />
+          <fcc row="27" col="1" />
+        </div>
+        <div class="room-chart"><fcc row="28" col="1" /></div>
+      </div>
+    </div>
+
+    <div class="energy">
+      <div class="energy-label">Energy</div>
+      <div class="energy-top">
+        <fcc row="29" col="1" />
+        <fcc row="30" col="1" />
+      </div>
+      <div class="energy-chart"><fcc row="31" col="1" /></div>
+    </div>
+  </div>
+type: custom:flex-cells-card

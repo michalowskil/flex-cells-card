@@ -5588,7 +5588,7 @@ _styleValue(r,c,key,e){
 
                       <details style="margin-top:0;">
                         <summary style="cursor:pointer;font-weight:600;">
-                          ${t(this.hass, 'editor.dynamic_row_title')}
+                          ${t(this.hass, isHeaderRow ? 'editor.dynamic_row_title_header' : 'editor.dynamic_row_title')}
                         </summary>
 
                         <div class="muted dyn-hint">
@@ -5746,6 +5746,7 @@ _styleValue(r,c,key,e){
                               </div>
                             </div>
 
+                            ${isHeaderRow ? nothing : html`
                             <div class="cols1">
                               <ha-select
                                 .label=${t(this.hass, 'dynamic.visibility_label')}
@@ -5759,6 +5760,7 @@ _styleValue(r,c,key,e){
                                 @closed=${(e)=>e.stopPropagation()}>
                               </ha-select>
                             </div>
+                            `}
 
                             <div class="cols1 right">
                               <button class="danger mini" @click=${()=>this._removeRowRule(rIdx,ridx)}>
@@ -5903,7 +5905,7 @@ _styleValue(r,c,key,e){
       </div>
 
       <div style="font-size: 10px; margin-bottom: 10px;">
-        FCC v0.36.0-beta.1
+        FCC v0.36.0-beta.2
         <span> • </span>
         <a target="_blank" rel="noopener" href="https://michalowskil.github.io/flex-cells-card/">Documentation</a>
         <span> • </span>
