@@ -1602,6 +1602,49 @@ class FlexCellsCardEditor extends LitElement {
     return filtered.map(k => (basePath ? basePath + '.' : '') + k);
   }
 
+  _chartAttrSuggestionRank(val) {
+    if (typeof val === 'number' && Number.isFinite(val)) return 0;
+    if (typeof val === 'string') {
+      const text = val.trim().replace(',', '.');
+      if (text && text !== 'unavailable' && text !== 'unknown' && text !== 'none' && text !== 'null') {
+        if (Number.isFinite(Number(text)) || /-?\d+(?:\.\d+)?/.test(text)) return 0;
+      }
+      return 2;
+    }
+    if (val === null || (val && typeof val === 'object')) return 1;
+    return 2;
+  }
+
+  _buildChartAttrSuggestions(entityId, inputValue) {
+    const attrs = this._getStateObject(entityId)?.attributes;
+    if (!attrs || typeof attrs !== 'object') return [];
+    let val = String(inputValue || '');
+    if (val.startsWith('attributes.')) val = val.slice('attributes.'.length);
+    const sortKeys = (node, keys) => {
+      if (Array.isArray(node)) return keys;
+      return keys.slice().sort((a, b) => {
+        const ra = this._chartAttrSuggestionRank(node?.[a]);
+        const rb = this._chartAttrSuggestionRank(node?.[b]);
+        if (ra !== rb) return ra - rb;
+        return a.localeCompare(b);
+      });
+    };
+    if (val === '') return sortKeys(attrs, Object.keys(attrs));
+    const norm = val.replace(/\[(\d+)\]/g, '.$1');
+    const parts = norm.split('.');
+    const endsWithDot = norm.endsWith('.');
+    const last = endsWithDot ? '' : parts[parts.length - 1];
+    const basePath = parts.length > 1 ? parts.slice(0, -1).join('.') : '';
+    let node = attrs;
+    if (parts.length > 1) {
+      node = this._resolvePath(attrs, parts.slice(0, -1).join('.'));
+      if (node === undefined) return [];
+    }
+    const children = sortKeys(node, this._listKeys(node));
+    const filtered = last ? children.filter((k) => k.startsWith(last)) : children;
+    return filtered.map((k) => (basePath ? `${basePath}.` : '') + k);
+  }
+
   _listServiceNames() {
     const services = this.hass?.services || {};
     const result = [];
@@ -4761,6 +4804,14 @@ _styleValue(r,c,key,e){
                           `}
                         </div>
                         <div class="cell-grid cell-wide">
+                          <fcc-combobox
+                            .label=${t(this.hass,"placeholder.chart_attribute_path")}
+                            .value=${cell.attribute || ''}
+                            .suggestions=${this._buildChartAttrSuggestions(cell.value, (this.config?.rows?.[rIdx]?.cells?.[cIdx]?.attribute || '')) || []}
+                            @input=${(e)=>{ this._cellAttributeChanged(rIdx,cIdx,e); }}>
+                          </fcc-combobox>
+                        </div>
+                        <div class="cell-grid cell-wide">
                           <fcc-textfield
                             type="number"
                             step="any"
@@ -5523,6 +5574,15 @@ _styleValue(r,c,key,e){
                                 </ha-entity-picker>
                               </div>
                               <div class="cols1">
+                                <fcc-combobox
+                                  class="attr-input"
+                                  .label=${t(this.hass,"placeholder.chart_attribute_path")}
+                                  .value=${rule.overwrite_attr || ''}
+                                  .suggestions=${this._buildChartAttrSuggestions(rule.overwrite_entity || conditions?.[0]?.entity || cell?.value, rule.overwrite_attr || '') || []}
+                                  @input=${(e)=> this._updateRule(rIdx,cIdx,ridx,{ overwrite_attr: (e.target?.value || '').trim() || undefined })}>
+                                </fcc-combobox>
+                              </div>
+                              <div class="cols1">
                                 <fcc-textfield
                                   type="number"
                                   step="any"
@@ -5905,7 +5965,7 @@ _styleValue(r,c,key,e){
       </div>
 
       <div style="font-size: 10px; margin-bottom: 10px;">
-        FCC v0.36.0-beta.2
+        FCC v0.36.0-beta.3
         <span> • </span>
         <a target="_blank" rel="noopener" href="https://michalowskil.github.io/flex-cells-card/">Documentation</a>
         <span> • </span>

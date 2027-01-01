@@ -446,6 +446,7 @@ Relative examples assume the current time is `2026-04-05T14:34:37` and the local
   - `<fcc entity="sensor.temperature" precision="1" />` can set a fixed number of decimal places. `precision` works with `unit`, `raw`, and `attribute`.
   - Header cells can use a custom cell template, the same way body cells can.
   - Dynamic row rules can color the header row. A cell rule still wins over the row color. Hiding the whole header row stays off.
+  - Chart cells (and dynamic rules that overwrite a cell with a chart) can now plot an entity attribute instead of its state, using an optional attribute path (for example `current_temperature` or `a.b[0].c`). The visual editor suggests entity attributes with numeric values listed first. Charts without an attribute keep using the lightweight state-only history query.
 - v0.35.0 —
   - New cell type: chart. One entity's history, drawn as an area, a line, steps, or bars. The period and the height belong to the cell and have no maximum.
   - The chart can add a break on a missing reading, a scale rounded to even numbers, an average line, any number of reference lines (each with a value, color, thickness, stroke, a choice to stretch the scale to that value, and a choice to draw the line under or above the chart), the latest value with its difference from the start of the period, a pointer tooltip, and vertical and horizontal scales.

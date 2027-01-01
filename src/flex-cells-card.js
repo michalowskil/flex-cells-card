@@ -80,10 +80,28 @@ const chartClampHeight = (value) => {
   return n;
 };
 
-const chartEntry = (entityId) => {
-  let entry = chartCache.get(entityId);
+const chartAttrPath = (raw) => {
+  if (raw === undefined || raw === null) return '';
+  let text = String(raw).trim();
+  if (!text || text === 'attributes') return '';
+  if (text.startsWith('attributes.')) text = text.slice('attributes.'.length).trim();
+  return text;
+};
+
+const chartSeriesKey = (entityId, attrPath = '') => {
+  const attr = chartAttrPath(attrPath);
+  return attr ? `${entityId}\0${attr}` : entityId;
+};
+
+const chartEntry = (entityId, attrPath = '') => {
+  const attr = chartAttrPath(attrPath);
+  const key = chartSeriesKey(entityId, attr);
+  let entry = chartCache.get(key);
   if (!entry) {
     entry = {
+      key,
+      entityId,
+      attr,
       points: [],
       from: null,
       until: null,
@@ -94,7 +112,7 @@ const chartEntry = (entityId) => {
       rev: 0,
       listeners: new Map(),
     };
-    chartCache.set(entityId, entry);
+    chartCache.set(key, entry);
   }
   return entry;
 };
@@ -110,11 +128,13 @@ const chartReadTime = (raw) => {
   return NaN;
 };
 
-const chartTimeMs = (item) => {
+const chartTimeMs = (item, preferUpdated = false) => {
   if (!item || (typeof item !== 'object' && !Array.isArray(item))) return NaN;
   const candidates = Array.isArray(item)
-    ? [item[2], item[1]]
-    : [item.lc, item.last_changed, item.last_changed_ts, item.lu, item.last_updated, item.last_updated_ts];
+    ? (preferUpdated ? [item[1], item[2]] : [item[2], item[1]])
+    : (preferUpdated
+      ? [item.lu, item.last_updated, item.last_updated_ts, item.lc, item.last_changed, item.last_changed_ts]
+      : [item.lc, item.last_changed, item.last_changed_ts, item.lu, item.last_updated, item.last_updated_ts]);
   for (let i = 0; i < candidates.length; i += 1) {
     const t = chartReadTime(candidates[i]);
     if (Number.isFinite(t) && t > 0) return t;
@@ -125,6 +145,30 @@ const chartTimeMs = (item) => {
 const chartStateRaw = (item) => {
   if (Array.isArray(item)) return item[0];
   return item?.s ?? item?.state;
+};
+
+const chartAttrsRaw = (item) => {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return null;
+  return item.a ?? item.attributes ?? null;
+};
+
+const chartReadAttr = (attrs, attrPath) => {
+  if (!attrs || typeof attrs !== 'object' || !attrPath) return undefined;
+  if (Object.prototype.hasOwnProperty.call(attrs, attrPath)) return attrs[attrPath];
+  const parts = attrPath.replace(/\[(\d+)\]/g, '.$1').split('.').filter(Boolean);
+  let cur = attrs;
+  for (let i = 0; i < parts.length; i += 1) {
+    const raw = parts[i];
+    const k = (Array.isArray(cur) && /^\d+$/.test(raw)) ? Number(raw) : raw;
+    if (cur == null || typeof cur !== 'object' || !(k in cur)) return undefined;
+    cur = cur[k];
+  }
+  return cur;
+};
+
+const chartItemRawValue = (item, attrPath = '') => {
+  if (!attrPath) return chartStateRaw(item);
+  return chartReadAttr(chartAttrsRaw(item), attrPath);
 };
 
 const chartNumber = (raw) => {
@@ -191,22 +235,24 @@ const chartTrim = (entry, now) => {
   if (entry.from != null && entry.from < windowStart) entry.from = windowStart;
 };
 
-const chartNotify = (entityId) => {
-  const entry = chartCache.get(entityId);
+const chartNotify = (key) => {
+  const entry = chartCache.get(key);
   if (!entry) return;
   for (const host of entry.listeners.keys()) {
     try { host.requestUpdate(); } catch (_e) { /* detached */ }
   }
 };
 
-const chartParseList = (list) => {
+const chartParseList = (list, attrPath = '') => {
   if (!Array.isArray(list)) return [];
+  const attr = chartAttrPath(attrPath);
+  const preferUpdated = !!attr;
   const points = [];
   for (let i = 0; i < list.length; i += 1) {
     const item = list[i];
-    const t = chartTimeMs(item);
+    const t = chartTimeMs(item, preferUpdated);
     if (!Number.isFinite(t)) continue;
-    const v = chartNumber(chartStateRaw(item));
+    const v = chartNumber(chartItemRawValue(item, attr));
     points.push(Number.isFinite(v) ? { t, v } : { t, gap: true });
   }
   if (points.length > 1) points.sort((a, b) => a.t - b.t);
@@ -224,11 +270,20 @@ const chartParseList = (list) => {
       }
     } else deduped.push(point);
   }
-  return deduped;
+  if (!attr || deduped.length <= 1) return deduped;
+  const collapsed = [deduped[0]];
+  for (let i = 1; i < deduped.length; i += 1) {
+    const point = deduped[i];
+    const prev = collapsed[collapsed.length - 1];
+    const sameGap = !!prev.gap && !!point.gap;
+    const sameVal = !prev.gap && !point.gap && prev.v === point.v;
+    if (sameGap || sameVal) continue;
+    collapsed.push(point);
+  }
+  return collapsed;
 };
 
-const chartApplyFetch = (entityId, start, end, points) => {
-  const entry = chartEntry(entityId);
+const chartApplyFetch = (entry, start, end, points) => {
   const prev = entry.points;
   entry.points = chartMerge(prev, points);
   const now = Date.now();
@@ -267,27 +322,31 @@ const chartPlan = (entry, hours, now) => {
   return null;
 };
 
-const chartQueueFetch = (entityId, hass) => {
-  const entry = chartEntry(entityId);
-  if (entry.pending) return;
+const chartQueueFetch = (entry, hass) => {
+  if (!entry || entry.pending) return;
   if (!hass?.callWS) return;
   if (!chartPlan(entry, chartMaxHours(entry), Date.now())) return;
   entry.pending = true;
-  chartFlushQueue.push({ entityId, hass, alone: !!entry.alone });
+  chartFlushQueue.push({
+    key: entry.key,
+    entityId: entry.entityId,
+    attr: entry.attr,
+    hass,
+    alone: !!entry.alone,
+  });
   entry.alone = false;
   if (chartFlushTimer) return;
   chartFlushTimer = setTimeout(chartFlush, 40);
 };
 
-const chartFinishJob = (entityId, hass, failed, changed) => {
-  const entry = chartEntry(entityId);
+const chartFinishJob = (entry, hass, failed, changed) => {
   entry.pending = false;
   if (failed) {
     entry.error = failed?.message || 'history';
     entry.retryAt = Date.now() + 30000;
   }
-  if (failed || changed) chartNotify(entityId);
-  if (hass && entry.listeners.size) chartQueueFetch(entityId, hass);
+  if (failed || changed) chartNotify(entry.key);
+  if (hass && entry.listeners.size) chartQueueFetch(entry, hass);
 };
 
 async function chartFlush() {
@@ -298,30 +357,32 @@ async function chartFlush() {
   const seen = new Set();
   for (let i = 0; i < batch.length; i += 1) {
     const job = batch[i];
-    if (seen.has(job.entityId)) continue;
-    seen.add(job.entityId);
-    const entry = chartEntry(job.entityId);
+    if (seen.has(job.key)) continue;
+    seen.add(job.key);
+    const entry = chartEntry(job.entityId, job.attr);
     const plan = chartPlan(entry, chartMaxHours(entry), Date.now());
     if (!plan) {
       entry.pending = false;
       continue;
     }
+    const withAttrs = !!job.attr;
+    const mode = withAttrs ? 'attr' : 'state';
     const key = job.alone
-      ? `solo:${job.entityId}`
-      : `${Math.floor(plan.start / 60000)}:${Math.floor(plan.end / 60000)}`;
+      ? `solo:${mode}:${job.entityId}`
+      : `${mode}:${Math.floor(plan.start / 60000)}:${Math.floor(plan.end / 60000)}`;
     let group = groups.get(key);
     if (!group) {
-      group = { start: plan.start, end: plan.end, hass: job.hass, alone: !!job.alone, jobs: [] };
+      group = { start: plan.start, end: plan.end, hass: job.hass, alone: !!job.alone, withAttrs, jobs: [] };
       groups.set(key, group);
     }
     group.start = Math.min(group.start, plan.start);
     group.end = Math.max(group.end, plan.end);
     if (!group.hass && job.hass) group.hass = job.hass;
-    group.jobs.push({ entityId: job.entityId, hass: job.hass, start: plan.start, end: plan.end });
+    group.jobs.push({ key: job.key, entityId: job.entityId, attr: job.attr, hass: job.hass, start: plan.start, end: plan.end });
   }
 
   await Promise.all([...groups.values()].map(async (group) => {
-    const ids = group.jobs.map((job) => job.entityId);
+    const ids = [...new Set(group.jobs.map((job) => job.entityId))];
     let result = null;
     let failed = null;
     try {
@@ -332,9 +393,9 @@ async function chartFlush() {
         end_time: new Date(group.end).toISOString(),
         entity_ids: ids,
         include_start_time_state: true,
-        significant_changes_only: true,
-        minimal_response: true,
-        no_attributes: true,
+        significant_changes_only: !group.withAttrs,
+        minimal_response: !group.withAttrs,
+        no_attributes: !group.withAttrs,
       });
     } catch (err) {
       failed = err || new Error('history');
@@ -342,51 +403,58 @@ async function chartFlush() {
     if (failed && !group.alone && ids.length > 1) {
       for (let i = 0; i < group.jobs.length; i += 1) {
         const job = group.jobs[i];
-        const entry = chartEntry(job.entityId);
+        const entry = chartEntry(job.entityId, job.attr);
         entry.pending = false;
         entry.alone = true;
-        chartQueueFetch(job.entityId, job.hass || group.hass);
+        chartQueueFetch(entry, job.hass || group.hass);
       }
       return;
     }
     for (let i = 0; i < group.jobs.length; i += 1) {
       const job = group.jobs[i];
+      const entry = chartEntry(job.entityId, job.attr);
       if (!failed) {
         const list = result && typeof result === 'object' ? result[job.entityId] : null;
-        const changed = chartApplyFetch(job.entityId, group.start, group.end, chartParseList(Array.isArray(list) ? list : []));
-        chartFinishJob(job.entityId, job.hass || group.hass, failed, changed);
+        const changed = chartApplyFetch(entry, group.start, group.end, chartParseList(Array.isArray(list) ? list : [], job.attr));
+        chartFinishJob(entry, job.hass || group.hass, failed, changed);
       } else {
-        chartFinishJob(job.entityId, job.hass || group.hass, failed, false);
+        chartFinishJob(entry, job.hass || group.hass, failed, false);
       }
     }
   }));
 }
 
-const chartWatch = (entityId, host, hours, hass) => {
-  const entry = chartEntry(entityId);
+const chartWatch = (entityId, attrPath, host, hours, hass) => {
+  const entry = chartEntry(entityId, attrPath);
   entry.listeners.set(host, hours);
-  chartQueueFetch(entityId, hass);
+  chartQueueFetch(entry, hass);
 };
 
-const chartUnwatch = (entityId, host) => {
-  const entry = chartCache.get(entityId);
+const chartUnwatch = (key, host) => {
+  const entry = chartCache.get(key);
   if (!entry) return;
   entry.listeners.delete(host);
 };
 
-const chartNoteLive = (entityId, stateObj) => {
+const chartNoteLive = (entityId, attrPath, stateObj) => {
   if (!stateObj) return;
-  const entry = chartCache.get(entityId);
+  const attr = chartAttrPath(attrPath);
+  const key = chartSeriesKey(entityId, attr);
+  const entry = chartCache.get(key);
   if (!entry || entry.until == null) return;
-  const v = chartNumber(stateObj.state);
+  const raw = attr ? chartReadAttr(stateObj.attributes, attr) : stateObj.state;
+  const v = chartNumber(raw);
   const points = entry.points;
   const last = points.length ? points[points.length - 1] : null;
-  let t = chartTimeMs(stateObj);
+  let t = chartTimeMs(stateObj, !!attr);
   if (!Number.isFinite(t)) {
     if (last && ((Number.isFinite(v) && last.v === v && !last.gap) || (!Number.isFinite(v) && last.gap))) return;
     t = Date.now();
   }
   if (last && t < last.t) return;
+  if (attr && last && t > last.t) {
+    if ((Number.isFinite(v) && !last.gap && last.v === v) || (!Number.isFinite(v) && last.gap)) return;
+  }
   if (!Number.isFinite(v)) {
     if (last && last.gap && t === last.t) return;
     if (last && t === last.t) {
@@ -418,10 +486,10 @@ const chartRemember = (map, key, value) => {
   return value;
 };
 
-const chartSeries = (entityId, windowStart, windowEnd, gaps) => {
-  const entry = chartCache.get(entityId);
+const chartSeries = (key, windowStart, windowEnd, gaps) => {
+  const entry = chartCache.get(key);
   if (!entry || !entry.points.length) return [];
-  const seriesKey = `${entityId}|${windowStart}|${windowEnd}|${gaps ? 1 : 0}|${entry.rev || 0}`;
+  const seriesKey = `${key}|${windowStart}|${windowEnd}|${gaps ? 1 : 0}|${entry.rev || 0}`;
   const seriesHit = chartSeriesCache.get(seriesKey);
   if (seriesHit) return seriesHit;
   const idx = chartLowerBound(entry.points, windowStart);
@@ -2635,12 +2703,31 @@ class FlexCellsCard extends LitElement {
     return textSpan || '';
   }
 
+  _getChartStateText(cell) {
+    const entityId = typeof cell?.value === 'string' ? cell.value.trim() : '';
+    if (!entityId) return '';
+    const stateObj = this.hass?.states?.[entityId];
+    if (!stateObj) return '';
+    const attr = chartAttrPath(cell?.attribute);
+    const raw = attr ? chartReadAttr(stateObj.attributes, attr) : stateObj.state;
+    if (raw === undefined || raw === null || typeof raw === 'object') return '';
+    return String(raw);
+  }
+
   _chartCellFromOverwrite(cell, dyn) {
     const fromRule = typeof dyn?.overwrite_entity === 'string' ? dyn.overwrite_entity.trim() : '';
     const fromCell = typeof cell?.value === 'string' ? cell.value.trim() : '';
     const fromCond = typeof dyn?.entity === 'string' ? dyn.entity.trim() : '';
     const entity = fromRule || (fromCell.includes('.') ? fromCell : '') || fromCond;
     const next = { ...(cell || {}), type: 'chart', value: entity };
+    if (dyn?.overwrite_attr !== undefined) {
+      const ruleAttr = chartAttrPath(dyn.overwrite_attr);
+      next.attribute = ruleAttr || undefined;
+    } else if (entity && entity === fromCell && cell?.attribute) {
+      next.attribute = cell.attribute;
+    } else {
+      next.attribute = undefined;
+    }
     if (dyn?.overwrite_chart_hours != null && dyn.overwrite_chart_hours !== '') next.chart_hours = dyn.overwrite_chart_hours;
     if (dyn?.overwrite_chart_height != null && dyn.overwrite_chart_height !== '') next.chart_height = dyn.overwrite_chart_height;
     if (dyn?.chart_style) next.chart_style = dyn.chart_style;
@@ -2710,8 +2797,7 @@ class FlexCellsCard extends LitElement {
     }
     if (overwrite === 'chart') {
       const chartCell = this._chartCellFromOverwrite(cell, dyn);
-      const state = chartCell.value ? this.hass?.states?.[chartCell.value]?.state : undefined;
-      return state != null ? String(state) : '';
+      return this._getChartStateText(chartCell);
     }
     if (overwrite === 'hide' || dyn.hide) {
       if (dyn.mask != null) return String(dyn.mask);
@@ -2736,9 +2822,7 @@ class FlexCellsCard extends LitElement {
     const type = cell?.type || 'string';
 
     if (type === 'chart') {
-      const entityId = cell?.value != null ? String(cell.value) : '';
-      const stateObj = entityId ? this.hass?.states?.[entityId] : undefined;
-      const stateText = stateObj?.state != null ? String(stateObj.state) : '';
+      const stateText = this._getChartStateText(cell);
       const dyn = this._evaluateDynColor(cell, type, stateText);
       const shown = this._resolveDisplayWithDynamics(stateText, dyn, cell);
       return this._buildSortKey(shown);
@@ -5100,6 +5184,7 @@ class FlexCellsCard extends LitElement {
             : r.entity;
           if (r.overwrite_entity) res.overwrite_entity = r.overwrite_entity;
           else if (condEntity) res.overwrite_entity = condEntity;
+          if (r.overwrite_attr !== undefined) res.overwrite_attr = r.overwrite_attr;
           if (r.overwrite_chart_hours !== undefined) res.overwrite_chart_hours = r.overwrite_chart_hours;
           if (r.overwrite_chart_height !== undefined) res.overwrite_chart_height = r.overwrite_chart_height;
           if (r.chart_style) res.chart_style = r.chart_style;
@@ -5768,21 +5853,25 @@ class FlexCellsCard extends LitElement {
     const wanted = new Map();
     const visit = (cell) => {
       if (!cell) return;
-      const note = (id, hours) => {
+      const note = (id, attrPath, hours) => {
         const entityId = typeof id === 'string' ? id.trim() : '';
         if (!entityId || !entityId.includes('.')) return;
+        const attr = chartAttrPath(attrPath);
+        const key = chartSeriesKey(entityId, attr);
         const span = chartClampHours(hours);
-        const prev = wanted.get(entityId);
-        if (!prev || span > prev) wanted.set(entityId, span);
+        const prev = wanted.get(key);
+        if (!prev || span > prev.hours) wanted.set(key, { entityId, attr, hours: span });
       };
-      if (cell.type === 'chart') note(cell.value, cell.chart_hours);
-      const probe = (cell.type === 'entity' || cell.type === 'chart')
-        ? (this.hass?.states?.[cell.value]?.state ?? '')
-        : (cell.value ?? '');
+      if (cell.type === 'chart') note(cell.value, cell.attribute, cell.chart_hours);
+      const probe = cell.type === 'chart'
+        ? this._getChartStateText(cell)
+        : cell.type === 'entity'
+          ? (this.hass?.states?.[cell.value]?.state ?? '')
+          : (cell.value ?? '');
       const dyn = this._evaluateDynColor(cell, cell.type || 'string', String(probe ?? ''));
       if (dyn && String(dyn.overwrite || '').toLowerCase() === 'chart') {
         const chartCell = this._chartCellFromOverwrite(cell, dyn);
-        note(chartCell.value, chartCell.chart_hours);
+        note(chartCell.value, chartCell.attribute, chartCell.chart_hours);
       }
     };
     const list = Array.isArray(rows) ? rows : [];
@@ -5791,15 +5880,15 @@ class FlexCellsCard extends LitElement {
       if (!Array.isArray(cells)) continue;
       for (let c = 0; c < cells.length; c += 1) visit(cells[c]);
     }
-    for (const [id, hours] of wanted) {
-      const stateObj = this.hass?.states?.[id];
-      if (stateObj) chartNoteLive(id, stateObj);
-      chartWatch(id, this, hours, this.hass);
+    for (const item of wanted.values()) {
+      const stateObj = this.hass?.states?.[item.entityId];
+      if (stateObj) chartNoteLive(item.entityId, item.attr, stateObj);
+      chartWatch(item.entityId, item.attr, this, item.hours, this.hass);
     }
     const prev = this._chartWatched;
     if (prev) {
-      for (const id of prev.keys()) {
-        if (!wanted.has(id)) chartUnwatch(id, this);
+      for (const key of prev.keys()) {
+        if (!wanted.has(key)) chartUnwatch(key, this);
       }
     }
     this._chartWatched = wanted;
@@ -5901,9 +5990,11 @@ class FlexCellsCard extends LitElement {
 
   _renderChartSvg(cell) {
     const entityId = typeof cell?.value === 'string' ? cell.value.trim() : '';
+    const attr = chartAttrPath(cell?.attribute);
+    const seriesKey = entityId ? chartSeriesKey(entityId, attr) : '';
     const hours = chartClampHours(cell?.chart_hours);
     const height = chartClampHeight(cell?.chart_height);
-    const entry = entityId ? chartCache.get(entityId) : null;
+    const entry = seriesKey ? chartCache.get(seriesKey) : null;
     let now = Date.now();
     if (entry) {
       const rev = entry.rev || 0;
@@ -5915,7 +6006,7 @@ class FlexCellsCard extends LitElement {
       }
     }
     const windowStart = now - hours * 3600000;
-    const points = entityId ? chartSeries(entityId, windowStart, now, cell?.chart_gaps === true) : [];
+    const points = seriesKey ? chartSeries(seriesKey, windowStart, now, cell?.chart_gaps === true) : [];
     const showAvg = cell?.chart_avg === true;
     const showValue = cell?.chart_value === true;
     const showTip = cell?.chart_tooltip === true;
@@ -5982,7 +6073,7 @@ class FlexCellsCard extends LitElement {
         </span>
       `;
     }
-    const chartKey = `${entityId}|${hours}|${geom.style}|${this._chartModelSeq++}`;
+    const chartKey = `${seriesKey}|${hours}|${geom.style}|${this._chartModelSeq++}`;
     if (!this._chartModels) this._chartModels = new Map();
     this._chartModels.set(chartKey, {
       hover: geom.hover,
@@ -6047,11 +6138,12 @@ class FlexCellsCard extends LitElement {
 
   _chartCellParts(cell, dyn, textDecoration) {
     const entityId = typeof cell?.value === 'string' ? cell.value.trim() : '';
+    const attr = chartAttrPath(cell?.attribute);
     const overwrite = this._resolveDynamicOverwriteContent(cell, dyn, textDecoration);
     const replaced = overwrite !== null && overwrite !== undefined;
-    const stateObj = entityId ? this.hass?.states?.[entityId] : undefined;
-    const stateText = stateObj?.state != null ? String(stateObj.state) : '';
-    const title = entityId ? (stateText ? `${entityId}: ${stateText}` : entityId) : '';
+    const stateText = this._getChartStateText(cell);
+    const labelId = attr ? `${entityId}.${attr}` : entityId;
+    const title = entityId ? (stateText ? `${labelId}: ${stateText}` : labelId) : '';
     return {
       entityId,
       content: replaced ? overwrite : this._renderChartSvg(cell),
@@ -6267,8 +6359,7 @@ class FlexCellsCard extends LitElement {
     }
 
     if (type === 'chart') {
-      const stateObj = this.hass?.states?.[val];
-      const stateText = stateObj?.state != null ? String(stateObj.state) : '';
+      const stateText = this._getChartStateText(cell);
       const dyn = mergeDyn(this._evaluateDynColor(cell, type, stateText));
       const { style: thStyle, textDecoration } = this._buildTextStyle(cell, type, align, dyn);
       const parts = this._chartCellParts(cell, dyn, textDecoration);
@@ -6541,8 +6632,7 @@ class FlexCellsCard extends LitElement {
     }
 
     if (type === 'chart') {
-      const stateObj = this.hass?.states?.[val];
-      const stateText = stateObj?.state != null ? String(stateObj.state) : '';
+      const stateText = this._getChartStateText(cell);
       const cellDyn = this._evaluateDynColor(cell, type, stateText);
       const dyn = mergeDyn(cellDyn);
       const { style: tdStyle, textDecoration } = this._buildTextStyle(cell, type, align, dyn);
@@ -6884,8 +6974,7 @@ class FlexCellsCard extends LitElement {
     if (type === 'chart') {
       const entityId = this._stringifyTemplateValue(cell?.value);
       if (!entityId) return '';
-      const stateObj = this.hass?.states?.[entityId];
-      const stateText = stateObj?.state != null ? String(stateObj.state) : '';
+      const stateText = this._getChartStateText(cell);
       const dyn = this._evaluateDynColor(cell, type, stateText);
       const shown = this._resolveDisplayWithDynamics(stateText, dyn, cell);
       return this._stringifyTemplateValue(shown);
